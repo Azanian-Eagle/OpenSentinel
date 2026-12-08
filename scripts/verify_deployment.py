@@ -47,7 +47,7 @@ def verify():
             sys.exit(1)
 
         # Verify Title
-        expected_title = "OpenSentinel | Privacy-First Bot Protection by Azanian Eagle"
+        expected_title = "OpenSentinel | The Ultimate Privacy-First Bot Protection & CAPTCHA Alternative by Azanian Eagle"
         title = page.title()
         if title != expected_title:
             print(f"ERROR: Title mismatch. Expected '{expected_title}', got '{title}'")
@@ -141,8 +141,9 @@ def verify():
 
         page_demo.goto(demo_url)
 
-        if page_demo.title() != "OpenSentinel Live Demo | Azanian Eagle":
-             print(f"ERROR: Demo page title mismatch. Got '{page_demo.title()}'")
+        expected_demo_title = "OpenSentinel Live Demo | Experience Privacy-First Bot Verification by Azanian Eagle"
+        if page_demo.title() != expected_demo_title:
+             print(f"ERROR: Demo page title mismatch. Expected '{expected_demo_title}', got '{page_demo.title()}'")
              sys.exit(1)
         print("Demo page loaded.")
 
@@ -162,6 +163,16 @@ def verify():
 if __name__ == "__main__":
     if not os.path.exists(DIST_DIR):
         print(f"ERROR: {DIST_DIR} directory not found. Run ./scripts/prepare_deploy.sh first.")
+        sys.exit(1)
+
+    cname_path = os.path.join(DIST_DIR, "CNAME")
+    if not os.path.exists(cname_path):
+        print(f"ERROR: {cname_path} missing from build output.")
+        sys.exit(1)
+    with open(cname_path, "r", encoding="utf-8") as f:
+        cname_val = f.read().strip()
+    if cname_val != "opensentinel.azanianeagle.co.za":
+        print(f"ERROR: Unexpected CNAME '{cname_val}'. Expected 'opensentinel.azanianeagle.co.za'.")
         sys.exit(1)
 
     # Start server in background thread

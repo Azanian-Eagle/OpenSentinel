@@ -17,20 +17,29 @@ spec:
             summary: High Bot Traffic Detected
             description: "More than 10 bot verification failures per second detected over the last 5 minutes."
 
-        - alert: HealthCheckFailures
-          expr: rate(opensentinel_health_checks_total[5m]) > 0
+        - alert: ReadinessProbeFailures
+          expr: rate(opensentinel_readiness_failed_total[5m]) > 0
           for: 1m
           labels:
             severity: critical
           annotations:
-            summary: Health Checks Failing
-            description: "Health checks are failing."
+            summary: OpenSentinel Readiness Failing
+            description: "One or more OpenSentinel pods are failing /readyz checks (ONNX model unavailable)."
 
-        - alert: ReadinessCheckFailures
-          expr: rate(opensentinel_readiness_checks_total[5m]) > 0
-          for: 1m
+        - alert: HighVerificationLatencyP99
+          expr: histogram_quantile(0.99, sum(rate(opensentinel_verify_duration_seconds_bucket[5m])) by (le)) > 0.25
+          for: 3m
           labels:
-            severity: critical
+            severity: warning
           annotations:
-            summary: Readiness Checks Failing
-            description: "Readiness checks are failing."
+            summary: Elevated Verification Latency (p99 > 250ms)
+            description: "OpenSentinel p99 /verify latency exceeded 250ms over the past 5 minutes."
+
+        - alert: TokenReplaySurge
+          expr: rate(opensentinel_token_replay_blocked_total[5m]) > 5
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: Verification Token Replay Surge
+            description: "More than 5 replayed verification tokens per second blocked on /compat/siteverify."

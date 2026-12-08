@@ -1,13 +1,35 @@
 services:
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
   opensentinel:
     build:
       context: .
       dockerfile: server/Dockerfile
     env_file:
       - .env
+    environment:
+      REDIS_URL: ${REDIS_URL:-redis://valkey:6379}
+    depends_on:
+      valkey:
+        condition: service_healthy
     ports:
       - "8080:8080"
     restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
       interval: 30s

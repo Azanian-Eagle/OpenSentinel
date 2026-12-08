@@ -1,55 +1,65 @@
 #!/usr/bin/env python3
-import urllib.request
-import urllib.error
-import sys
+import json
 import os
+import sys
+import urllib.error
+import urllib.request
 
-def check_health(url):
+
+def check_endpoint(url, path, label, validator=None):
+    full_url = f"{url}{path}"
     try:
-        req = urllib.request.Request(f"{url}/healthz")
+        req = urllib.request.Request(full_url)
         with urllib.request.urlopen(req, timeout=5) as response:
             if response.status == 200:
-                data = response.read().decode('utf-8')
-                print(f"Health check passed for {url}: {data}")
+                data = response.read().decode("utf-8")
+                if validator is not None:
+                    parsed = json.loads(data)
+                    if not validator(parsed):
+                        print(f"{label} validation failed for {full_url}: {data}")
+                        return False
+                print(f"{label} passed for {full_url}")
                 return True
-            else:
-                print(f"Health check failed for {url} with status {response.status}")
-                return False
+            print(f"{label} failed for {full_url} with status {response.status}")
+            return False
     except urllib.error.URLError as e:
-        print(f"Connection failed for {url}: {e.reason}")
+        print(f"Connection failed for {full_url}: {e.reason}")
         return False
     except Exception as e:
-        print(f"Unexpected error for {url}: {e}")
+        print(f"Unexpected error for {full_url}: {e}")
         return False
 
-def check_ready(url):
-    try:
-        req = urllib.request.Request(f"{url}/readyz")
-        with urllib.request.urlopen(req, timeout=5) as response:
-            if response.status == 200:
-                data = response.read().decode('utf-8')
-                print(f"Ready check passed for {url}: {data}")
-                return True
-            else:
-                print(f"Ready check failed for {url} with status {response.status}")
-                return False
-    except urllib.error.URLError as e:
-        print(f"Connection failed for {url}: {e.reason}")
-        return False
-    except Exception as e:
-        print(f"Unexpected error for {url}: {e}")
-        return False
 
 if __name__ == "__main__":
-    url = os.environ.get("OPENSENTINEL_URL", "http://localhost:8080").rstrip('/')
-    print(f"Checking OpenSentinel health at {url}...")
+    url = os.environ.get("OPENSENTINEL_URL", "http://localhost:8080").rstrip("/")
+    print(f"Checking OpenSentinel deployment health at {url}...")
 
-    health_ok = check_health(url)
-    ready_ok = check_ready(url)
+    checks = [
+        check_endpoint(url, "/healthz", "Health check"),
+        check_endpoint(url, "/readyz", "Readiness check"),
+        check_endpoint(
+            url,
+            "/.well-known/jwks.json",
+            "JWKS discovery check",
+            lambda body: isinstance(body.get("keys"), list) and len(body["keys"]) >= 1,
+        ),
+        check_endpoint(
+            url,
+            "/.well-known/private-token-issuer-directory",
+            "Privacy Pass directory check",
+            lambda body: isinstance(body.get("token-keys"), list) and len(body["token-keys"]) >= 1,
+        ),
+        check_endpoint(
+            url,
+            "/challenge",
+            "Challenge issuance check",
+            lambda body: bool(body.get("challenge_id")) and bool(body.get("session_key")),
+        ),
+    ]
 
-    if health_ok and ready_ok:
-        print("All checks passed successfully.")
+    if all(checks):
+        print("All deployment health checks passed successfully.")
         sys.exit(0)
     else:
-        print("Some checks failed.")
+        print("Some deployment health checks failed.")
         sys.exit(1)

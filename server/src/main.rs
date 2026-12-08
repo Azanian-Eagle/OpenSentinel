@@ -3,84 +3,215 @@ extern crate link_cplusplus;
 
 mod dashboard;
 mod ml;
+mod security;
+mod store;
 
 use actix_cors::Cors;
 use actix_files as fs;
-use actix_web::HttpRequest;
-use actix_web::{middleware, web, App, HttpResponse, HttpServer, Responder};
+use actix_web::http::header;
+use actix_web::{middleware, web, App, HttpRequest, HttpResponse, HttpServer, Responder};
 use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
 };
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use base64::Engine;
+use ed25519_dalek::{Signature, Signer, Verifier, VerifyingKey};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::env;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crate::ml::{evaluate_behaviour, BehaviouralFeatures, RiskTier};
+use crate::security::{
+    build_privacy_pass_header, derive_domain_key, extract_client_ip, format_rfc3339_utc,
+    hash_client_ip_for_log, mint_challenge_token, validate_outbound_url, verify_admin_auth,
+    verify_challenge_token, ChallengeClaims, KeyRing, SiteRegistry, TrustedProxyList,
+};
+use crate::store::{lock_recover, StateStore};
+
+/// Prometheus latency histogram buckets (seconds).
+const HISTOGRAM_BUCKETS_SECS: [f64; 9] = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0];
+
+pub struct LatencyHistogram {
+    buckets: [AtomicU64; 9],
+    count: AtomicU64,
+    sum_micros: AtomicU64,
+}
+
+impl Default for LatencyHistogram {
+    fn default() -> Self {
+        Self {
+            buckets: std::array::from_fn(|_| AtomicU64::new(0)),
+            count: AtomicU64::new(0),
+            sum_micros: AtomicU64::new(0),
+        }
+    }
+}
+
+impl LatencyHistogram {
+    pub fn observe(&self, dur: Duration) {
+        let secs = dur.as_secs_f64();
+        let micros = dur.as_micros().min(u64::MAX as u128) as u64;
+        for (i, &le) in HISTOGRAM_BUCKETS_SECS.iter().enumerate() {
+            if secs <= le {
+                self.buckets[i].fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        self.count.fetch_add(1, Ordering::Relaxed);
+        self.sum_micros.fetch_add(micros, Ordering::Relaxed);
+    }
+
+    pub fn quantiles_ms(&self) -> (f64, f64, f64) {
+        let total = self.count.load(Ordering::Relaxed);
+        if total == 0 {
+            return (0.0, 0.0, 0.0);
+        }
+        let estimate = |q: f64| -> f64 {
+            let target = ((total as f64) * q).ceil() as u64;
+            for (i, &le) in HISTOGRAM_BUCKETS_SECS.iter().enumerate() {
+                if self.buckets[i].load(Ordering::Relaxed) >= target {
+                    return le * 1000.0;
+                }
+            }
+            1000.0
+        };
+        (estimate(0.50), estimate(0.95), estimate(0.99))
+    }
+
+    pub fn render_prometheus(&self, metric_name: &str) -> String {
+        let mut out = format!("# TYPE {} histogram\n", metric_name);
+        for (i, &le) in HISTOGRAM_BUCKETS_SECS.iter().enumerate() {
+            out.push_str(&format!(
+                "{}_bucket{{le=\"{}\"}} {}\n",
+                metric_name,
+                le,
+                self.buckets[i].load(Ordering::Relaxed)
+            ));
+        }
+        let total = self.count.load(Ordering::Relaxed);
+        let sum_secs = (self.sum_micros.load(Ordering::Relaxed) as f64) / 1_000_000.0;
+        out.push_str(&format!("{}_bucket{{le=\"+Inf\"}} {}\n", metric_name, total));
+        out.push_str(&format!("{}_sum {:.6}\n", metric_name, sum_secs));
+        out.push_str(&format!("{}_count {}\n", metric_name, total));
+        out
+    }
+}
 
 #[derive(Default)]
-struct AppMetrics {
-    requests_total: AtomicU64,
-    verify_requests_total: AtomicU64,
-    federation_ingests_total: AtomicU64,
-    rate_limited_total: AtomicU64,
-    health_checks_total: AtomicU64,
-    readiness_checks_total: AtomicU64,
-    verify_failed_total: AtomicU64,
-    verify_success_total: AtomicU64,
+pub struct AppMetrics {
+    pub requests_total: AtomicU64,
+    pub verify_requests_total: AtomicU64,
+    pub federation_ingests_total: AtomicU64,
+    pub rate_limited_total: AtomicU64,
+    pub health_checks_total: AtomicU64,
+    pub readiness_checks_total: AtomicU64,
+    pub readiness_failed_total: AtomicU64,
+    pub verify_failed_total: AtomicU64,
+    pub verify_success_total: AtomicU64,
+    pub risk_step_up_total: AtomicU64,
+    pub risk_fallback_total: AtomicU64,
+    pub risk_block_total: AtomicU64,
+    pub token_replay_blocked_total: AtomicU64,
+    pub shadow_evaluations_total: AtomicU64,
+    pub shadow_agreements_total: AtomicU64,
+    pub model_reloads_total: AtomicU64,
+    pub verify_latency: LatencyHistogram,
+    pub inference_latency: LatencyHistogram,
 }
 
-// Rate limiting, Replay protection, and Federation state
-struct AppState {
-    seen_nonces: Mutex<HashMap<String, i64>>, // Nonce key -> Timestamp ms
-    active_challenges: Mutex<HashMap<String, i64>>, // Challenge ID -> Expiration timestamp ms
-    request_counts: Mutex<HashMap<String, (u32, i64)>>,
-    metrics: AppMetrics,
-    trusted_peers: Mutex<HashMap<String, Option<VerifyingKey>>>, // Peer domain -> Optional Public Key
-    federation_enabled: bool,
-    http_client: Client,
-    node_signing_key: Option<SigningKey>,
-    payload_secret_key: [u8; 32],
-    threat_intel_log_path: String,
-    threat_intel_max_bytes: u64,
-    rate_limit_max_requests: u32,
-    rate_limit_window_ms: i64,
-    admin_token: Option<String>,
-    start_time: std::time::Instant,
+pub struct CachedAsset {
+    pub body: String,
+    pub etag: String,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+pub struct AppState {
+    pub store: StateStore,
+    pub metrics: AppMetrics,
+    pub trusted_peers: Mutex<HashMap<String, VerifyingKey>>,
+    pub federation_enabled: bool,
+    pub allow_insecure_peers: bool,
+    pub http_client: Client,
+    pub key_ring: KeyRing,
+    pub site_registry: SiteRegistry,
+    pub trusted_proxies: TrustedProxyList,
+    pub payload_secret_key: [u8; 32],
+    pub threat_intel_log_path: String,
+    pub threat_intel_max_bytes: u64,
+    pub rate_limit_max_requests: u32,
+    pub rate_limit_window_ms: i64,
+    pub base_pow_difficulty: usize,
+    pub allow_legacy_stateless_verify: bool,
+    pub admin_token: Option<String>,
+    pub metrics_token: Option<String>,
+    pub alert_webhook_url: Option<String>,
+    pub alert_bot_surge_threshold: u64,
+    pub last_webhook_alert_ms: AtomicU64,
+    pub cached_sensor_js: Option<CachedAsset>,
+    pub start_time: Instant,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
 struct ThreatIntelPayload {
     anonymized_signature: String,
     score: f64,
     timestamp: i64,
     source_node: String,
-    signature: Option<String>, // Hex-encoded ed25519 signature
+    signature: Option<String>,
+    #[serde(default)]
+    hop_count: u8,
 }
 
-// Client Encrypted Verification Request
 #[derive(Deserialize, Debug)]
 struct EncodedVerifyRequest {
     data: String,
     iv: String,
     #[serde(default)]
     challenge_id: Option<String>,
+    #[serde(default)]
+    sitekey: Option<String>,
+    #[serde(default)]
+    action: Option<String>,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Default)]
 struct RawVerifyRequest {
-    mouse_events: Vec<(f64, f64, f64)>, // x, y, timestamp
-    key_events: Vec<(String, f64)>,     // key, timestamp
     #[serde(default)]
+    mouse_events: Vec<(f64, f64, f64)>,
+    #[serde(default)]
+    touch_events: Vec<(f64, f64, f64)>,
+    #[serde(default)]
+    scroll_events: Vec<(f64, f64)>,
+    #[serde(default)]
+    key_events: Vec<(String, f64)>,
+    #[serde(default)]
+    key_dwell_ms: Vec<f64>,
+    #[serde(default)]
+    trusted_event_count: usize,
+    #[serde(default)]
+    untrusted_event_count: usize,
+    #[serde(default)]
+    time_to_first_interaction_ms: f64,
+    #[serde(default)]
+    webdriver_detected: bool,
+    #[serde(default)]
+    has_touch_capability: bool,
+    #[serde(default)]
+    accessible_confirmed: bool,
+    #[serde(default)]
+    #[allow(dead_code)]
     user_agent: String,
     timestamp: i64,
     pow: Option<PoWData>,
     challenge_id: Option<String>,
+    #[serde(default)]
+    sitekey: Option<String>,
+    #[serde(default)]
+    action: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -94,9 +225,15 @@ struct PoWData {
 struct VerifyResponse {
     score: f64,
     passed: bool,
+    risk_tier: RiskTier,
+    recommended_difficulty: usize,
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    action: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    reasons: Vec<&'static str>,
 }
 
 impl VerifyResponse {
@@ -104,17 +241,30 @@ impl VerifyResponse {
         Self {
             score: 0.0,
             passed: false,
+            risk_tier: RiskTier::Block,
+            recommended_difficulty: 4,
             message: message.into(),
             token: None,
+            action: None,
+            reasons: vec![],
         }
     }
+}
+
+#[derive(Deserialize, Debug, Default)]
+struct ChallengeQuery {
+    sitekey: Option<String>,
+    action: Option<String>,
+    step_up: Option<bool>,
 }
 
 #[derive(Serialize)]
 struct ChallengeResponse {
     challenge_id: String,
     expires_at: i64,
+    difficulty: usize,
     public_key: String,
+    kid: String,
     algorithm: &'static str,
     session_key: String,
 }
@@ -126,7 +276,7 @@ struct JwkKey {
     x: String,
     r#use: &'static str,
     alg: &'static str,
-    kid: &'static str,
+    kid: String,
 }
 
 #[derive(Serialize)]
@@ -134,12 +284,14 @@ struct JwksResponse {
     keys: Vec<JwkKey>,
 }
 
-#[allow(dead_code)]
 #[derive(Deserialize, Debug)]
 struct CompatSiteVerifyRequest {
     secret: Option<String>,
     response: String,
+    #[allow(dead_code)]
     remoteip: Option<String>,
+    expected_hostname: Option<String>,
+    expected_action: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -147,6 +299,12 @@ struct CompatSiteVerifyResponse {
     success: bool,
     challenge_ts: String,
     hostname: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    action: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    score: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    risk_tier: Option<String>,
     #[serde(rename = "error-codes")]
     error_codes: Vec<String>,
 }
@@ -156,69 +314,70 @@ struct HealthResponse {
     status: &'static str,
     version: &'static str,
     federation_enabled: bool,
+    state_backend: &'static str,
 }
 
 #[derive(Serialize)]
 struct ReadyResponse {
     status: &'static str,
     model_path: String,
+    model_version: u64,
 }
 
 #[derive(Serialize)]
-struct RecentThreatIntelRecord {
-    timestamp: i64,
-    source_node: String,
-    anonymized_signature: String,
-    score: f64,
-    log_source: String,
+pub struct RecentThreatIntelRecord {
+    pub timestamp: i64,
+    pub source_node: String,
+    pub anonymized_signature: String,
+    pub score: f64,
+    pub log_source: String,
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn derive_session_key(payload_secret_key: &[u8; 32], challenge_id: &str) -> [u8; 32] {
-    let mut hasher = Sha256::new();
-    hasher.update(payload_secret_key);
-    hasher.update(challenge_id.as_bytes());
-    let result = hasher.finalize();
-    let mut key = [0u8; 32];
-    key.copy_from_slice(&result);
-    key
+    derive_domain_key(payload_secret_key, "aes256gcm-session", challenge_id)
 }
 
-fn extract_client_ip(req: &HttpRequest) -> String {
-    if let Some(hdr) = req.headers().get("CF-Connecting-IP") {
-        if let Ok(ip) = hdr.to_str() {
-            if !ip.trim().is_empty() {
-                return ip.trim().to_string();
-            }
+fn verify_pow(pow: &PoWData, required_difficulty: usize, expected_prefix: Option<&str>) -> bool {
+    if let Some(prefix) = expected_prefix {
+        if pow.prefix != prefix {
+            return false;
         }
     }
-    if let Some(hdr) = req.headers().get("X-Forwarded-For") {
-        if let Ok(ips) = hdr.to_str() {
-            if let Some(first_ip) = ips.split(',').next() {
-                if !first_ip.trim().is_empty() {
-                    return first_ip.trim().to_string();
-                }
-            }
-        }
-    }
-    if let Some(hdr) = req.headers().get("X-Real-IP") {
-        if let Ok(ip) = hdr.to_str() {
-            if !ip.trim().is_empty() {
-                return ip.trim().to_string();
-            }
-        }
-    }
-    req.peer_addr()
-        .map(|a| a.ip().to_string())
-        .unwrap_or_else(|| "127.0.0.1".into())
-}
-
-fn verify_pow(pow: &PoWData) -> bool {
+    let diff = required_difficulty.clamp(1, 8);
     let mut hasher = Sha256::new();
     let msg = format!("{}{}", pow.prefix, pow.nonce);
     hasher.update(msg.as_bytes());
-    let result = hasher.finalize();
-    let hash_hex = hex::encode(result);
-    hash_hex.starts_with("000") && hash_hex == pow.hash
+    let hash_hex = hex::encode(hasher.finalize());
+    let zeros = "0".repeat(diff);
+    hash_hex.starts_with(&zeros) && hash_hex == pow.hash
+}
+
+fn compute_adaptive_difficulty(state: &AppState, step_up: bool) -> usize {
+    let failed = state.metrics.verify_failed_total.load(Ordering::Relaxed);
+    let total = state.metrics.verify_requests_total.load(Ordering::Relaxed);
+    let mut diff = state.base_pow_difficulty;
+    // Automatically raise PoW difficulty by +1 under sustained attack (bot ratio > 50% with volume)
+    if total >= 50 && (failed * 2) > total {
+        diff = (diff + 1).min(5);
+    }
+    if step_up {
+        diff = (diff + 1).min(6);
+    }
+    diff
 }
 
 fn client_dir() -> String {
@@ -295,139 +454,16 @@ fn rotate_threat_intel_log(log_path: &std::path::Path, max_bytes: u64) -> std::i
     std::fs::rename(log_path, rotated_path)
 }
 
-fn check_rate_limit(
-    client_ip: &str,
-    state: &web::Data<AppState>,
-    current_time_ms: i64,
-) -> Result<(), Box<HttpResponse>> {
-    let mut request_counts = state.request_counts.lock().unwrap();
-    let entry = request_counts
-        .entry(client_ip.to_string())
-        .or_insert((0, current_time_ms));
-
-    if current_time_ms - entry.1 >= state.rate_limit_window_ms {
-        *entry = (0, current_time_ms);
-    }
-
-    if entry.0 >= state.rate_limit_max_requests {
-        return Err(Box::new(HttpResponse::TooManyRequests().json(
-            VerifyResponse::err("Rate limit exceeded. Please retry later."),
-        )));
-    }
-
-    entry.0 += 1;
-
-    if request_counts.len() > 10_000 {
-        let stale_cutoff = current_time_ms.saturating_sub(state.rate_limit_window_ms * 2);
-        request_counts.retain(|_, (_, last_seen)| *last_seen >= stale_cutoff);
-    }
-
-    Ok(())
-}
-
-fn increment_metric(state: &web::Data<AppState>, metric_name: &'static str) {
-    match metric_name {
-        "requests_total" => {
-            state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
-        }
-        "verify_requests_total" => {
-            state
-                .metrics
-                .verify_requests_total
-                .fetch_add(1, Ordering::Relaxed);
-        }
-        "federation_ingests_total" => {
-            state
-                .metrics
-                .federation_ingests_total
-                .fetch_add(1, Ordering::Relaxed);
-        }
-        "rate_limited_total" => {
-            state
-                .metrics
-                .rate_limited_total
-                .fetch_add(1, Ordering::Relaxed);
-        }
-        "health_checks_total" => {
-            state
-                .metrics
-                .health_checks_total
-                .fetch_add(1, Ordering::Relaxed);
-        }
-        "readiness_checks_total" => {
-            state
-                .metrics
-                .readiness_checks_total
-                .fetch_add(1, Ordering::Relaxed);
-        }
-        "verify_failed_total" => {
-            state
-                .metrics
-                .verify_failed_total
-                .fetch_add(1, Ordering::Relaxed);
-        }
-        "verify_success_total" => {
-            state
-                .metrics
-                .verify_success_total
-                .fetch_add(1, Ordering::Relaxed);
-        }
-        _ => {}
-    }
-}
-
-fn metrics_text(state: &web::Data<AppState>) -> String {
-    let total_requests = state.metrics.requests_total.load(Ordering::Relaxed);
-    let verify_requests = state.metrics.verify_requests_total.load(Ordering::Relaxed);
-    let federation_ingests = state
-        .metrics
-        .federation_ingests_total
-        .load(Ordering::Relaxed);
-    let rate_limited = state.metrics.rate_limited_total.load(Ordering::Relaxed);
-    let health_checks = state.metrics.health_checks_total.load(Ordering::Relaxed);
-    let readiness_checks = state.metrics.readiness_checks_total.load(Ordering::Relaxed);
-    let verify_failed = state.metrics.verify_failed_total.load(Ordering::Relaxed);
-    let verify_success = state.metrics.verify_success_total.load(Ordering::Relaxed);
-
-    format!(
-        concat!(
-            "# TYPE opensentinel_requests_total counter\n",
-            "opensentinel_requests_total {}\n",
-            "# TYPE opensentinel_verify_requests_total counter\n",
-            "opensentinel_verify_requests_total {}\n",
-            "# TYPE opensentinel_federation_ingests_total counter\n",
-            "opensentinel_federation_ingests_total {}\n",
-            "# TYPE opensentinel_rate_limited_total counter\n",
-            "opensentinel_rate_limited_total {}\n",
-            "# TYPE opensentinel_health_checks_total counter\n",
-            "opensentinel_health_checks_total {}\n",
-            "# TYPE opensentinel_readiness_checks_total counter\n",
-            "opensentinel_readiness_checks_total {}\n",
-            "# TYPE opensentinel_verify_failed_total counter\n",
-            "opensentinel_verify_failed_total {}\n",
-            "# TYPE opensentinel_verify_success_total counter\n",
-            "opensentinel_verify_success_total {}\n"
-        ),
-        total_requests,
-        verify_requests,
-        federation_ingests,
-        rate_limited,
-        health_checks,
-        readiness_checks,
-        verify_failed,
-        verify_success
-    )
-}
-
 fn append_threat_intel_record(
-    state: &web::Data<AppState>,
+    log_path_str: &str,
+    max_bytes: u64,
     timestamp: i64,
     source_node: &str,
     anonymized_signature: &str,
     score: f64,
 ) -> std::io::Result<()> {
-    let log_path = std::path::Path::new(&state.threat_intel_log_path);
-    rotate_threat_intel_log(log_path, state.threat_intel_max_bytes)?;
+    let log_path = std::path::Path::new(log_path_str);
+    rotate_threat_intel_log(log_path, max_bytes)?;
 
     std::fs::OpenOptions::new()
         .create(true)
@@ -437,8 +473,11 @@ fn append_threat_intel_record(
             use std::io::Write;
             writeln!(
                 file,
-                "{},{},{},{}",
-                timestamp, source_node, anonymized_signature, score
+                "{},{},{},{:.4}",
+                timestamp,
+                source_node.replace([',', '\n', '\r'], ""),
+                anonymized_signature.replace([',', '\n', '\r'], ""),
+                score
             )
         })
 }
@@ -459,7 +498,7 @@ fn parse_threat_intel_record(line: &str, log_source: &str) -> Option<RecentThrea
     })
 }
 
-fn read_recent_threat_intel_records(
+pub fn read_recent_threat_intel_records(
     state: &web::Data<AppState>,
     limit: usize,
 ) -> std::io::Result<Vec<RecentThreatIntelRecord>> {
@@ -467,7 +506,6 @@ fn read_recent_threat_intel_records(
     let rotated_path = log_path.with_extension("log.1");
 
     let mut records = Vec::new();
-
     for path in [rotated_path.as_path(), log_path] {
         let log_source = path.to_string_lossy().to_string();
         let file = match std::fs::File::open(path) {
@@ -475,7 +513,6 @@ fn read_recent_threat_intel_records(
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
         };
-
         for line in BufReader::new(file).lines().map_while(Result::ok) {
             if let Some(record) = parse_threat_intel_record(&line, &log_source) {
                 records.push(record);
@@ -487,100 +524,11 @@ fn read_recent_threat_intel_records(
     if records.len() > limit {
         records.truncate(limit);
     }
-
     Ok(records)
 }
 
-fn get_signing_key(state: &AppState) -> SigningKey {
-    if let Some(key) = &state.node_signing_key {
-        key.clone()
-    } else {
-        SigningKey::from_bytes(&state.payload_secret_key)
-    }
-}
-
-fn create_verification_token(
-    signing_key: &SigningKey,
-    passed: bool,
-    score: f64,
-    timestamp: i64,
-) -> String {
-    let header_json = serde_json::json!({
-        "alg": "Ed25519",
-        "typ": "JWT"
-    });
-    let payload_json = serde_json::json!({
-        "iss": "opensentinel",
-        "sub": "verification",
-        "passed": passed,
-        "score": score,
-        "iat": timestamp / 1000,
-        "exp": (timestamp / 1000) + 300
-    });
-
-    let header_b64 = base64::Engine::encode(
-        &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-        header_json.to_string().as_bytes(),
-    );
-    let payload_b64 = base64::Engine::encode(
-        &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-        payload_json.to_string().as_bytes(),
-    );
-
-    let signing_input = format!("{}.{}", header_b64, payload_b64);
-    let signature = signing_key.sign(signing_input.as_bytes());
-    let sig_b64 = base64::Engine::encode(
-        &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-        signature.to_bytes(),
-    );
-
-    format!("{}.{}", signing_input, sig_b64)
-}
-
-fn verify_verification_token(
-    verifying_key: &VerifyingKey,
-    token: &str,
-) -> Result<serde_json::Value, String> {
-    let parts: Vec<&str> = token.split('.').collect();
-    if parts.len() != 3 {
-        return Err("Invalid token format".into());
-    }
-
-    let signing_input = format!("{}.{}", parts[0], parts[1]);
-    let sig_bytes =
-        base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, parts[2])
-            .map_err(|_| "Invalid base64 signature".to_string())?;
-
-    let signature =
-        Signature::from_slice(&sig_bytes).map_err(|_| "Invalid signature bytes".to_string())?;
-
-    verifying_key
-        .verify(signing_input.as_bytes(), &signature)
-        .map_err(|_| "Signature verification failed".to_string())?;
-
-    let payload_bytes =
-        base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, parts[1])
-            .map_err(|_| "Invalid base64 payload".to_string())?;
-
-    let claims: serde_json::Value =
-        serde_json::from_slice(&payload_bytes).map_err(|_| "Invalid payload JSON".to_string())?;
-
-    let now_secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
-
-    if let Some(exp) = claims.get("exp").and_then(|v| v.as_i64()) {
-        if now_secs > exp {
-            return Err("Token expired".to_string());
-        }
-    }
-
-    Ok(claims)
-}
-
 fn parse_payload_secret_key_value(key_value: &str) -> std::io::Result<[u8; 32]> {
-    let bytes = hex::decode(key_value).map_err(|_| {
+    let bytes = hex::decode(key_value.trim()).map_err(|_| {
         std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             "PAYLOAD_SECRET_KEY must be valid hex",
@@ -599,30 +547,215 @@ fn parse_payload_secret_key_value(key_value: &str) -> std::io::Result<[u8; 32]> 
     Ok(key)
 }
 
+fn parse_payload_secret_key() -> std::io::Result<[u8; 32]> {
+    let key_value = env::var("PAYLOAD_SECRET_KEY").map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "PAYLOAD_SECRET_KEY must be set to a 64-character hex string",
+        )
+    })?;
+    parse_payload_secret_key_value(&key_value)
+}
+
+fn load_cached_sensor(client_root: &str) -> Option<CachedAsset> {
+    let sensor_path = std::path::Path::new(client_root).join("src/sensor.js");
+    let body = std::fs::read_to_string(sensor_path).ok()?;
+    let etag = format!("\"{}\"", hex::encode(&Sha256::digest(body.as_bytes())[..12]));
+    Some(CachedAsset { body, etag })
+}
+
+fn req_hostname(req: &HttpRequest) -> String {
+    if let Some(origin) = req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+        if let Some((_, rest)) = origin.split_once("://") {
+            let host = rest.split('/').next().unwrap_or("").split(':').next().unwrap_or("");
+            if !host.is_empty() {
+                return host.to_ascii_lowercase();
+            }
+        }
+    }
+    req.connection_info()
+        .host()
+        .split(':')
+        .next()
+        .unwrap_or("localhost")
+        .to_ascii_lowercase()
+}
+
+fn maybe_fire_bot_surge_webhook(state: &web::Data<AppState>, current_ms: i64) {
+    let webhook_url = match &state.alert_webhook_url {
+        Some(u) => u.clone(),
+        None => return,
+    };
+    let failed = state.metrics.verify_failed_total.load(Ordering::Relaxed);
+    if failed < state.alert_bot_surge_threshold {
+        return;
+    }
+    let last = state.last_webhook_alert_ms.load(Ordering::Relaxed) as i64;
+    // Cooldown: at most 1 webhook alert every 5 minutes
+    if current_ms - last < 300_000 {
+        return;
+    }
+    if state
+        .last_webhook_alert_ms
+        .compare_exchange(
+            last as u64,
+            current_ms as u64,
+            Ordering::AcqRel,
+            Ordering::Relaxed,
+        )
+        .is_err()
+    {
+        return;
+    }
+
+    let client = state.http_client.clone();
+    let payload = serde_json::json!({
+        "event": "opensentinel_bot_surge",
+        "timestamp_utc": format_rfc3339_utc(current_ms / 1000),
+        "verify_failed_total": failed,
+        "verify_requests_total": state.metrics.verify_requests_total.load(Ordering::Relaxed),
+        "rate_limited_total": state.metrics.rate_limited_total.load(Ordering::Relaxed),
+    });
+
+    actix_web::rt::spawn(async move {
+        if let Err(e) = client.post(&webhook_url).json(&payload).send().await {
+            log::warn!("{{\"event\":\"webhook_alert_failed\",\"error\":\"{}\"}}", e);
+        }
+    });
+}
+
+// --- Handlers ---
+
 async fn healthz(state: web::Data<AppState>) -> impl Responder {
-    increment_metric(&state, "requests_total");
-    increment_metric(&state, "health_checks_total");
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    state
+        .metrics
+        .health_checks_total
+        .fetch_add(1, Ordering::Relaxed);
     HttpResponse::Ok().json(HealthResponse {
         status: "ok",
         version: env!("CARGO_PKG_VERSION"),
         federation_enabled: state.federation_enabled,
+        state_backend: state.store.backend_name(),
     })
 }
 
 async fn readyz(state: web::Data<AppState>) -> impl Responder {
-    increment_metric(&state, "requests_total");
-    increment_metric(&state, "readiness_checks_total");
-    match ml::get_session() {
-        Ok(_) => HttpResponse::Ok().json(ReadyResponse {
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    state
+        .metrics
+        .readiness_checks_total
+        .fetch_add(1, Ordering::Relaxed);
+    match ml::check_ready() {
+        Ok((model_path, model_version)) => HttpResponse::Ok().json(ReadyResponse {
             status: "ready",
-            model_path: ml::model_path(),
+            model_path,
+            model_version,
         }),
-        Err(error) => HttpResponse::ServiceUnavailable().json(serde_json::json!({
-            "status": "not_ready",
-            "error": error,
-            "model_path": ml::model_path()
-        })),
+        Err(error) => {
+            state
+                .metrics
+                .readiness_failed_total
+                .fetch_add(1, Ordering::Relaxed);
+            HttpResponse::ServiceUnavailable().json(serde_json::json!({
+                "status": "not_ready",
+                "error": error,
+                "model_path": ml::model_path()
+            }))
+        }
     }
+}
+
+async fn get_challenge(
+    req: HttpRequest,
+    query: web::Query<ChallengeQuery>,
+    state: web::Data<AppState>,
+) -> impl Responder {
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    let current_ms = now_ms();
+    let client_ip = extract_client_ip(&req, &state.trusted_proxies);
+
+    // Rate-limit /challenge to prevent DoS exhaustion
+    if state
+        .store
+        .check_rate_limit(
+            &format!("ch:{}", client_ip),
+            state.rate_limit_max_requests.saturating_mul(2),
+            state.rate_limit_window_ms,
+            current_ms,
+        )
+        .await
+        .is_err()
+    {
+        state
+            .metrics
+            .rate_limited_total
+            .fetch_add(1, Ordering::Relaxed);
+        return HttpResponse::TooManyRequests()
+            .json(VerifyResponse::err("Rate limit exceeded. Please retry later."));
+    }
+
+    // Validate multi-tenant sitekey + hostname/action binding if configured
+    let hostname = req_hostname(&req);
+    if state.site_registry.is_enforced() {
+        let sk = match query.sitekey.as_deref() {
+            Some(s) if !s.is_empty() => s,
+            _ => {
+                return HttpResponse::BadRequest()
+                    .json(VerifyResponse::err("Missing required sitekey."));
+            }
+        };
+        let site = match state.site_registry.get_by_sitekey(sk) {
+            Some(cfg) => cfg,
+            None => {
+                return HttpResponse::Forbidden()
+                    .json(VerifyResponse::err("Unknown sitekey."));
+            }
+        };
+        if !state.site_registry.hostname_allowed(site, &hostname) {
+            return HttpResponse::Forbidden()
+                .json(VerifyResponse::err("Hostname not authorised for sitekey."));
+        }
+        if let Some(ref action) = query.action {
+            if !state.site_registry.action_allowed(site, action) {
+                return HttpResponse::Forbidden()
+                    .json(VerifyResponse::err("Action not permitted for sitekey."));
+            }
+        }
+    }
+
+    let expires_at = current_ms + 90_000;
+    let difficulty = compute_adaptive_difficulty(&state, query.step_up.unwrap_or(false));
+    let random_a: u64 = rand::random();
+    let random_b: u64 = rand::random();
+    let nonce_id = hex::encode(Sha256::digest(
+        format!("{}:{}:{}:{}", current_ms, random_a, random_b, hostname).as_bytes(),
+    ));
+
+    let claims = ChallengeClaims {
+        id: nonce_id,
+        exp: expires_at,
+        diff: difficulty,
+        sitekey: query.sitekey.clone(),
+        action: query.action.clone(),
+    };
+
+    // Stateless HMAC-authenticated challenge token (works seamlessly across all K8s replicas)
+    let challenge_id = mint_challenge_token(&state.payload_secret_key, &claims);
+    let session_key_hex = hex::encode(derive_session_key(&state.payload_secret_key, &challenge_id));
+    let pubkey_hex = hex::encode(state.key_ring.primary_verifying_key().to_bytes());
+
+    HttpResponse::Ok()
+        .insert_header((header::CACHE_CONTROL, "no-store"))
+        .json(ChallengeResponse {
+            challenge_id,
+            expires_at,
+            difficulty,
+            public_key: pubkey_hex,
+            kid: state.key_ring.primary_kid().to_string(),
+            algorithm: "Ed25519-AES-256-GCM",
+            session_key: session_key_hex,
+        })
 }
 
 async fn verify(
@@ -630,63 +763,101 @@ async fn verify(
     encoded_data: web::Json<EncodedVerifyRequest>,
     state: web::Data<AppState>,
 ) -> impl Responder {
-    increment_metric(&state, "requests_total");
-    increment_metric(&state, "verify_requests_total");
-    let client_ip = extract_client_ip(&req);
+    let started = Instant::now();
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    state
+        .metrics
+        .verify_requests_total
+        .fetch_add(1, Ordering::Relaxed);
 
-    // 1. Decode and Decrypt Payload
-    let cipher_bytes = match base64::Engine::decode(
-        &base64::engine::general_purpose::STANDARD,
-        &encoded_data.data,
-    ) {
-        Ok(b) => b,
-        Err(_) => {
-            return HttpResponse::BadRequest().json(VerifyResponse::err("Invalid data encoding."))
+    let current_ms = now_ms();
+    let client_ip = extract_client_ip(&req, &state.trusted_proxies);
+    let ip_hash = hash_client_ip_for_log(&state.payload_secret_key, &client_ip);
+    let hostname = req_hostname(&req);
+
+    // 1. Rate-limit BEFORE expensive decryption / ONNX work
+    if state
+        .store
+        .check_rate_limit(
+            &format!("vf:{}", client_ip),
+            state.rate_limit_max_requests,
+            state.rate_limit_window_ms,
+            current_ms,
+        )
+        .await
+        .is_err()
+    {
+        state
+            .metrics
+            .rate_limited_total
+            .fetch_add(1, Ordering::Relaxed);
+        return HttpResponse::TooManyRequests()
+            .json(VerifyResponse::err("Rate limit exceeded. Please retry later."));
+    }
+
+    // 2. Decode ciphertext & IV
+    let cipher_bytes = match base64::engine::general_purpose::STANDARD.decode(&encoded_data.data) {
+        Ok(b) if b.len() <= 256 * 1024 => b,
+        _ => {
+            return HttpResponse::BadRequest()
+                .json(VerifyResponse::err("Invalid or oversized data encoding."))
         }
     };
-
-    let iv_bytes = match base64::Engine::decode(
-        &base64::engine::general_purpose::STANDARD,
-        &encoded_data.iv,
-    ) {
+    let iv_bytes = match base64::engine::general_purpose::STANDARD.decode(&encoded_data.iv) {
         Ok(b) => b,
         Err(_) => {
             return HttpResponse::BadRequest().json(VerifyResponse::err("Invalid IV encoding."))
         }
     };
-
     if iv_bytes.len() != 12 {
         return HttpResponse::BadRequest().json(VerifyResponse::err("Invalid IV length."));
     }
 
-    // Try session key derived from challenge_id first, then fallback to master key
-    let challenge_key = encoded_data
-        .challenge_id
-        .as_ref()
-        .map(|cid| derive_session_key(&state.payload_secret_key, cid));
-
-    let decrypted_bytes = if let Some(ck) = challenge_key {
-        let key = aes_gcm::Key::<Aes256Gcm>::from_slice(&ck);
-        let cipher = Aes256Gcm::new(key);
-        let nonce = Nonce::from_slice(&iv_bytes);
-        match cipher.decrypt(nonce, cipher_bytes.as_ref()) {
-            Ok(b) => b,
-            Err(_) => {
-                let master_key = aes_gcm::Key::<Aes256Gcm>::from_slice(&state.payload_secret_key);
-                let master_cipher = Aes256Gcm::new(master_key);
-                match master_cipher.decrypt(nonce, cipher_bytes.as_ref()) {
-                    Ok(b) => b,
-                    Err(_) => {
+    // 3. Validate HMAC-signed stateless challenge_id & enforce single-use redemption
+    let challenge_claims: Option<ChallengeClaims> = match encoded_data.challenge_id.as_deref() {
+        Some(cid) if !cid.is_empty() => {
+            match verify_challenge_token(&state.payload_secret_key, cid, current_ms) {
+                Ok(claims) => {
+                    let ttl_ms = (claims.exp - current_ms).max(10_000);
+                    if !state
+                        .store
+                        .consume_single_use("challenge", &claims.id, ttl_ms, current_ms)
+                        .await
+                    {
                         return HttpResponse::BadRequest()
-                            .json(VerifyResponse::err("Failed to decrypt payload."));
+                            .json(VerifyResponse::err("Challenge already redeemed."));
                     }
+                    Some(claims)
+                }
+                Err(msg) => {
+                    return HttpResponse::BadRequest().json(VerifyResponse::err(msg));
                 }
             }
         }
+        _ => {
+            if !state.allow_legacy_stateless_verify {
+                return HttpResponse::BadRequest()
+                    .json(VerifyResponse::err("Missing required challenge_id."));
+            }
+            None
+        }
+    };
+
+    // 4. Decrypt payload strictly with derived per-challenge key (no static master fallback unless legacy opted-in)
+    let nonce = Nonce::from_slice(&iv_bytes);
+    let decrypted_bytes = if let Some(cid) = encoded_data.challenge_id.as_deref() {
+        let session_key = derive_session_key(&state.payload_secret_key, cid);
+        let cipher = Aes256Gcm::new(aes_gcm::Key::<Aes256Gcm>::from_slice(&session_key));
+        match cipher.decrypt(nonce, cipher_bytes.as_ref()) {
+            Ok(b) => b,
+            Err(_) => {
+                return HttpResponse::BadRequest()
+                    .json(VerifyResponse::err("Failed to decrypt payload."));
+            }
+        }
     } else {
-        let master_key = aes_gcm::Key::<Aes256Gcm>::from_slice(&state.payload_secret_key);
-        let master_cipher = Aes256Gcm::new(master_key);
-        let nonce = Nonce::from_slice(&iv_bytes);
+        let master_cipher =
+            Aes256Gcm::new(aes_gcm::Key::<Aes256Gcm>::from_slice(&state.payload_secret_key));
         match master_cipher.decrypt(nonce, cipher_bytes.as_ref()) {
             Ok(b) => b,
             Err(_) => {
@@ -704,42 +875,51 @@ async fn verify(
         }
     };
 
-    log::info!(
-        "Received verification request from IP: {}, UA: {}",
-        client_ip,
-        data.user_agent
-    );
-
-    let current_time = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64;
-
-    // Validate and consume single-use challenge ID
-    let cid_to_check = encoded_data
-        .challenge_id
-        .as_ref()
-        .or(data.challenge_id.as_ref());
-    if let Some(cid) = cid_to_check {
-        let mut challenges = state.active_challenges.lock().unwrap();
-        challenges.retain(|_, exp| *exp > current_time);
-        if challenges.remove(cid).is_none() {
-            return HttpResponse::BadRequest()
-                .json(VerifyResponse::err("Invalid or expired challenge ID."));
-        }
-    }
-
-    // 2. Replay Protection & Rate Limiting
-    if let Err(response) = check_rate_limit(&client_ip, &state, current_time) {
-        increment_metric(&state, "rate_limited_total");
-        return *response;
-    }
-
-    if (current_time - data.timestamp).abs() > 300_000 {
+    // 5. Enforce timestamp freshness (5-minute window)
+    if (current_ms - data.timestamp).abs() > 300_000 {
         return HttpResponse::BadRequest()
             .json(VerifyResponse::err("Request timestamp invalid or expired."));
     }
 
+    // 6. Enforce sitekey & action consistency with challenge
+    let effective_sitekey = challenge_claims
+        .as_ref()
+        .and_then(|c| c.sitekey.clone())
+        .or_else(|| encoded_data.sitekey.clone())
+        .or_else(|| data.sitekey.clone());
+    let effective_action = challenge_claims
+        .as_ref()
+        .and_then(|c| c.action.clone())
+        .or_else(|| encoded_data.action.clone())
+        .or_else(|| data.action.clone());
+
+    if state.site_registry.is_enforced() {
+        let sk = match effective_sitekey.as_deref() {
+            Some(s) => s,
+            None => {
+                return HttpResponse::BadRequest()
+                    .json(VerifyResponse::err("Missing required sitekey."));
+            }
+        };
+        let site = match state.site_registry.get_by_sitekey(sk) {
+            Some(cfg) => cfg,
+            None => {
+                return HttpResponse::Forbidden().json(VerifyResponse::err("Unknown sitekey."));
+            }
+        };
+        if !state.site_registry.hostname_allowed(site, &hostname) {
+            return HttpResponse::Forbidden()
+                .json(VerifyResponse::err("Hostname not authorised for sitekey."));
+        }
+        if let Some(ref act) = effective_action {
+            if !state.site_registry.action_allowed(site, act) {
+                return HttpResponse::Forbidden()
+                    .json(VerifyResponse::err("Action not permitted for sitekey."));
+            }
+        }
+    }
+
+    // 7. Verify Proof-of-Work (bound to challenge_id & server-mandated difficulty when challenge present)
     let pow = match &data.pow {
         Some(p) => p,
         None => {
@@ -747,100 +927,215 @@ async fn verify(
         }
     };
 
-    let nonce_key = format!("{}-{}", pow.prefix, pow.nonce);
-    let mut seen = state.seen_nonces.lock().unwrap();
-    let cutoff = current_time.saturating_sub(300_000);
-    seen.retain(|_, ts| *ts >= cutoff);
+    let required_diff = challenge_claims
+        .as_ref()
+        .map(|c| c.diff)
+        .unwrap_or(state.base_pow_difficulty);
+    let expected_prefix = encoded_data
+        .challenge_id
+        .as_deref()
+        .filter(|_| challenge_claims.is_some());
 
-    if seen.contains_key(&nonce_key) {
+    let nonce_key = format!("{}-{}", pow.prefix, pow.nonce);
+    if !state
+        .store
+        .consume_single_use("pow", &nonce_key, 300_000, current_ms)
+        .await
+    {
         return HttpResponse::BadRequest().json(VerifyResponse::err("Replay attack detected."));
     }
-    seen.insert(nonce_key, current_time);
 
-    // 3. Verify Proof of Work
-    if !verify_pow(pow) {
+    if !verify_pow(pow, required_diff, expected_prefix) {
         return HttpResponse::BadRequest().json(VerifyResponse::err("Invalid Proof of Work."));
     }
 
-    // 4. Calculate Score
-    let score = calculate_score(&data);
-    let passed = score > 0.7;
+    // 8. Extract expanded behavioural features & query federated threat intel
+    let features = extract_features(&data);
+    let cluster_sig = ml::compute_cluster_signature(&features);
+    let fed_penalty = state
+        .store
+        .lookup_threat_penalty(&cluster_sig, current_ms)
+        .await;
 
-    // 5. Federated Threat Sharing (Gossip Protocol)
-    if !passed && state.federation_enabled {
-        let features = format!("{}_{}", data.mouse_events.len(), data.key_events.len());
-        let mut hasher = Sha256::new();
-        hasher.update(features.as_bytes());
-        let anonymized_signature = hex::encode(hasher.finalize());
+    // Offload pooled ONNX inference onto Actix blocking thread pool so async workers never stall
+    let base_diff = state.base_pow_difficulty;
+    let infer_start = Instant::now();
+    let outcome = match web::block(move || evaluate_behaviour(&features, fed_penalty, base_diff))
+        .await
+    {
+        Ok(res) => res,
+        Err(_) => {
+            return HttpResponse::InternalServerError()
+                .json(VerifyResponse::err("Inference worker unavailable."));
+        }
+    };
+    state.metrics.inference_latency.observe(infer_start.elapsed());
 
-        let source_node = env::var("NODE_URL")
-            .unwrap_or_else(|_| env::var("NODE_ID").unwrap_or_else(|_| "anonymous_node".into()));
-        let payload_str = format!(
-            "{}_{}_{}_{}",
-            anonymized_signature, score, current_time, source_node
-        );
-
-        let signature = state.node_signing_key.as_ref().map(|key| {
-            let sig = key.sign(payload_str.as_bytes());
-            hex::encode(sig.to_bytes())
-        });
-
-        let intel = ThreatIntelPayload {
-            anonymized_signature,
-            score,
-            timestamp: current_time,
-            source_node,
-            signature,
-        };
-
-        let peers = state
-            .trusted_peers
-            .lock()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect::<Vec<String>>();
-        let client = state.http_client.clone();
-
-        actix_web::rt::spawn(async move {
-            for peer in peers {
-                let url = format!("{}/api/federation/intel", peer);
-                match client.post(&url).json(&intel).send().await {
-                    Ok(resp) if resp.status().is_success() => {
-                        log::info!("Successfully shared threat intel with peer: {}", peer);
-                    }
-                    _ => {
-                        log::warn!("Failed to share threat intel with peer: {}", peer);
-                    }
-                }
-            }
-        });
+    // Record shadow model agreement metrics if shadow model active
+    if let Some(shadow_score) = outcome.shadow_score {
+        state
+            .metrics
+            .shadow_evaluations_total
+            .fetch_add(1, Ordering::Relaxed);
+        let shadow_passed = shadow_score >= 0.70;
+        if shadow_passed == outcome.passed {
+            state
+                .metrics
+                .shadow_agreements_total
+                .fetch_add(1, Ordering::Relaxed);
+        }
     }
 
-    let message = if passed {
-        increment_metric(&state, "verify_success_total");
-        "Verification successful. Human behaviour pattern confirmed."
-    } else {
-        increment_metric(&state, "verify_failed_total");
-        "Verification failed. Automated behaviour pattern detected."
+    // Update metrics by risk tier
+    match outcome.risk_tier {
+        RiskTier::Allow => {
+            state
+                .metrics
+                .verify_success_total
+                .fetch_add(1, Ordering::Relaxed);
+        }
+        RiskTier::StepUpPow => {
+            state
+                .metrics
+                .risk_step_up_total
+                .fetch_add(1, Ordering::Relaxed);
+            state
+                .metrics
+                .verify_failed_total
+                .fetch_add(1, Ordering::Relaxed);
+        }
+        RiskTier::ChallengeFallback => {
+            state
+                .metrics
+                .risk_fallback_total
+                .fetch_add(1, Ordering::Relaxed);
+            state
+                .metrics
+                .verify_failed_total
+                .fetch_add(1, Ordering::Relaxed);
+        }
+        RiskTier::Block => {
+            state
+                .metrics
+                .risk_block_total
+                .fetch_add(1, Ordering::Relaxed);
+            state
+                .metrics
+                .verify_failed_total
+                .fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    // Structured JSON log with hashed IP only (zero PII)
+    log::info!(
+        "{{\"event\":\"verify\",\"ip_hash\":\"{}\",\"passed\":{},\"score\":{:.3},\"risk_tier\":\"{}\",\"action\":\"{}\"}}",
+        ip_hash,
+        outcome.passed,
+        outcome.score,
+        outcome.risk_tier.as_str(),
+        effective_action.as_deref().unwrap_or("default")
+    );
+
+    // 9. Share confirmed bot cluster over federated gossip & check surge webhook
+    if !outcome.passed {
+        maybe_fire_bot_surge_webhook(&state, current_ms);
+
+        if outcome.risk_tier == RiskTier::Block {
+            state
+                .store
+                .record_threat_signature(
+                    &outcome.cluster_signature,
+                    1.0 - outcome.score,
+                    900_000,
+                    current_ms,
+                )
+                .await;
+        }
+
+        if state.federation_enabled && outcome.risk_tier == RiskTier::Block {
+            let source_node = env::var("NODE_URL").unwrap_or_else(|_| {
+                env::var("NODE_ID").unwrap_or_else(|_| "anonymous_node".into())
+            });
+            let payload_str = format!(
+                "{}_{:.4}_{}_{}",
+                outcome.cluster_signature, outcome.score, current_ms, source_node
+            );
+            let sig_bytes = state
+                .key_ring
+                .primary_signing_key()
+                .sign(payload_str.as_bytes());
+            let intel = ThreatIntelPayload {
+                anonymized_signature: outcome.cluster_signature.clone(),
+                score: outcome.score,
+                timestamp: current_ms,
+                source_node,
+                signature: Some(hex::encode(sig_bytes.to_bytes())),
+                hop_count: 0,
+            };
+
+            let peers: Vec<String> = lock_recover(&state.trusted_peers).keys().cloned().collect();
+            let client = state.http_client.clone();
+            let allow_insecure = state.allow_insecure_peers;
+
+            actix_web::rt::spawn(async move {
+                for peer in peers {
+                    let url = format!("{}/api/federation/intel", peer.trim_end_matches('/'));
+                    if validate_outbound_url(&url, allow_insecure).is_err() {
+                        continue;
+                    }
+                    let _ = client.post(&url).json(&intel).send().await;
+                }
+            });
+        }
+    }
+
+    // 10. Mint Ed25519 verification JWT with unique jti for one-time redemption
+    let jti = hex::encode(Sha256::digest(
+        format!("{}:{}:{}", current_ms, rand::random::<u64>(), ip_hash).as_bytes(),
+    ));
+    let token = state.key_ring.create_jwt(
+        outcome.passed,
+        outcome.score,
+        outcome.risk_tier.as_str(),
+        current_ms,
+        &jti,
+        &hostname,
+        effective_action.as_deref(),
+        effective_sitekey.as_deref(),
+    );
+
+    let message = match outcome.risk_tier {
+        RiskTier::Allow => "Verification successful. Human behaviour pattern confirmed.",
+        RiskTier::StepUpPow => {
+            "Additional verification required. Please complete stepped-up Proof-of-Work."
+        }
+        RiskTier::ChallengeFallback => {
+            "Insufficient behavioural signal. Please use the accessible confirmation fallback."
+        }
+        RiskTier::Block => "Verification failed. Automated behaviour pattern detected.",
     };
 
-    let signing_key = get_signing_key(&state);
-    let token = create_verification_token(&signing_key, passed, score, current_time);
+    state.metrics.verify_latency.observe(started.elapsed());
 
     let verify_resp = VerifyResponse {
-        score,
-        passed,
+        score: outcome.score,
+        passed: outcome.passed,
+        risk_tier: outcome.risk_tier,
+        recommended_difficulty: outcome.recommended_difficulty,
         message: message.to_string(),
         token: Some(token.clone()),
+        action: effective_action,
+        reasons: outcome.reasons,
     };
 
-    if passed {
+    if outcome.passed {
+        let pp_header = build_privacy_pass_header(
+            &hostname,
+            state.key_ring.primary_verifying_key().as_bytes(),
+            jti.as_bytes(),
+        );
         HttpResponse::Ok()
-            .insert_header((
-                "WWW-Authenticate",
-                "PrivateToken challenge=\"opensentinel-v1\", token_type=2",
-            ))
+            .insert_header(("WWW-Authenticate", pp_header))
             .insert_header(("Private-Token", token))
             .json(verify_resp)
     } else {
@@ -848,77 +1143,51 @@ async fn verify(
     }
 }
 
-async fn get_challenge(state: web::Data<AppState>) -> impl Responder {
-    increment_metric(&state, "requests_total");
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64;
-    let expires_at = now + 60_000;
-
-    let signing_key = get_signing_key(&state);
-    let pubkey_bytes = signing_key.verifying_key().to_bytes();
-    let pubkey_hex = hex::encode(pubkey_bytes);
-
-    let random_val: u64 = rand::random();
-    let mut hasher = Sha256::new();
-    hasher.update(format!("{}:{}:challenge:{}", now, pubkey_hex, random_val).as_bytes());
-    let challenge_id = hex::encode(hasher.finalize());
-
-    let session_key_bytes = derive_session_key(&state.payload_secret_key, &challenge_id);
-    let session_key_hex = hex::encode(session_key_bytes);
-
-    {
-        let mut challenges = state.active_challenges.lock().unwrap();
-        challenges.retain(|_, exp| *exp > now);
-        challenges.insert(challenge_id.clone(), expires_at);
-    }
-
-    HttpResponse::Ok().json(ChallengeResponse {
-        challenge_id,
-        expires_at,
-        public_key: pubkey_hex,
-        algorithm: "Ed25519-AES-256-GCM",
-        session_key: session_key_hex,
-    })
-}
-
 async fn jwks(state: web::Data<AppState>) -> impl Responder {
-    increment_metric(&state, "requests_total");
-    let signing_key = get_signing_key(&state);
-    let verifying_key = signing_key.verifying_key();
-    let x_b64 = base64::Engine::encode(
-        &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-        verifying_key.as_bytes(),
-    );
-
-    HttpResponse::Ok().json(JwksResponse {
-        keys: vec![JwkKey {
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    let keys = state
+        .key_ring
+        .jwks_entries()
+        .into_iter()
+        .map(|(kid, vk)| JwkKey {
             kty: "OKP",
             crv: "Ed25519",
-            x: x_b64,
+            x: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(vk.as_bytes()),
             r#use: "sig",
             alg: "Ed25519",
-            kid: "opensentinel-node-key",
-        }],
-    })
+            kid,
+        })
+        .collect();
+
+    HttpResponse::Ok()
+        .insert_header((header::CACHE_CONTROL, "public, max-age=300"))
+        .json(JwksResponse { keys })
 }
 
-fn req_hostname(req: &HttpRequest) -> String {
-    req.connection_info()
-        .host()
-        .split(':')
-        .next()
-        .unwrap_or("localhost")
-        .to_string()
-}
+/// RFC 9578 Privacy Pass Issuer Directory endpoint.
+async fn privacy_pass_directory(state: web::Data<AppState>) -> impl Responder {
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    let token_keys: Vec<serde_json::Value> = state
+        .key_ring
+        .jwks_entries()
+        .into_iter()
+        .map(|(kid, vk)| {
+            serde_json::json!({
+                "token-type": 2,
+                "token-key": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(vk.as_bytes()),
+                "not-before": 0,
+                "kid": kid
+            })
+        })
+        .collect();
 
-fn iso8601_timestamp() -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-    format!("{}", now)
+    HttpResponse::Ok()
+        .content_type("application/private-token-issuer-directory")
+        .insert_header((header::CACHE_CONTROL, "public, max-age=300"))
+        .json(serde_json::json!({
+            "issuer-request-uri": "/verify",
+            "token-keys": token_keys
+        }))
 }
 
 async fn compat_siteverify(
@@ -926,303 +1195,598 @@ async fn compat_siteverify(
     body: web::Bytes,
     state: web::Data<AppState>,
 ) -> impl Responder {
-    increment_metric(&state, "requests_total");
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    let current_ms = now_ms();
+    let client_ip = extract_client_ip(&req, &state.trusted_proxies);
+    let default_hostname = req_hostname(&req);
+    let ts_rfc3339 = format_rfc3339_utc(now_secs());
+
+    if state
+        .store
+        .check_rate_limit(
+            &format!("sv:{}", client_ip),
+            state.rate_limit_max_requests.saturating_mul(3),
+            state.rate_limit_window_ms,
+            current_ms,
+        )
+        .await
+        .is_err()
+    {
+        state
+            .metrics
+            .rate_limited_total
+            .fetch_add(1, Ordering::Relaxed);
+        return HttpResponse::TooManyRequests().json(CompatSiteVerifyResponse {
+            success: false,
+            challenge_ts: ts_rfc3339,
+            hostname: default_hostname,
+            action: None,
+            score: None,
+            risk_tier: None,
+            error_codes: vec!["rate-limited".into()],
+        });
+    }
 
     let parsed: Option<CompatSiteVerifyRequest> = serde_json::from_slice(&body)
         .ok()
-        .or_else(|| serde_urlencoded::from_bytes(&body).ok());
+        .or_else(|| serde_urlencoded::from_bytes(&body).ok())
+        .or_else(|| {
+            if req.query_string().is_empty() {
+                None
+            } else {
+                serde_urlencoded::from_str(req.query_string()).ok()
+            }
+        });
 
     let req_data = match parsed {
-        Some(d) => d,
-        None => {
+        Some(d) if !d.response.trim().is_empty() => d,
+        _ => {
             return HttpResponse::Ok().json(CompatSiteVerifyResponse {
                 success: false,
-                challenge_ts: iso8601_timestamp(),
-                hostname: req_hostname(&req),
+                challenge_ts: ts_rfc3339,
+                hostname: default_hostname,
+                action: None,
+                score: None,
+                risk_tier: None,
                 error_codes: vec!["missing-input-response".into()],
             });
         }
     };
 
-    let signing_key = get_signing_key(&state);
-    let verifying_key = signing_key.verifying_key();
-
-    let success = match verify_verification_token(&verifying_key, &req_data.response) {
-        Ok(claims) => claims
-            .get("passed")
-            .and_then(|p| p.as_bool())
-            .unwrap_or(false),
-        Err(_) => false,
+    // Multi-tenant secret validation when SITE_KEYS_JSON is configured
+    let matched_site = if state.site_registry.is_enforced() {
+        let provided_secret = match req_data.secret.as_deref() {
+            Some(s) if !s.is_empty() => s,
+            _ => {
+                return HttpResponse::Ok().json(CompatSiteVerifyResponse {
+                    success: false,
+                    challenge_ts: ts_rfc3339,
+                    hostname: default_hostname,
+                    action: None,
+                    score: None,
+                    risk_tier: None,
+                    error_codes: vec!["missing-input-secret".into()],
+                });
+            }
+        };
+        match state.site_registry.find_by_secret(provided_secret) {
+            Some(cfg) => Some(cfg.clone()),
+            None => {
+                return HttpResponse::Ok().json(CompatSiteVerifyResponse {
+                    success: false,
+                    challenge_ts: ts_rfc3339,
+                    hostname: default_hostname,
+                    action: None,
+                    score: None,
+                    risk_tier: None,
+                    error_codes: vec!["invalid-input-secret".into()],
+                });
+            }
+        }
+    } else {
+        None
     };
 
+    let claims = match state.key_ring.verify_jwt(&req_data.response) {
+        Ok(c) => c,
+        Err(err_code) => {
+            return HttpResponse::Ok().json(CompatSiteVerifyResponse {
+                success: false,
+                challenge_ts: ts_rfc3339,
+                hostname: default_hostname,
+                action: None,
+                score: None,
+                risk_tier: None,
+                error_codes: vec![err_code],
+            });
+        }
+    };
+
+    let token_hostname = claims
+        .get("hostname")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&default_hostname)
+        .to_string();
+    let token_action = claims
+        .get("action")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let token_score = claims.get("score").and_then(|v| v.as_f64());
+    let token_tier = claims
+        .get("risk_tier")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let challenge_ts = claims
+        .get("iat")
+        .and_then(|v| v.as_i64())
+        .map(format_rfc3339_utc)
+        .unwrap_or(ts_rfc3339);
+
+    let mut error_codes = Vec::new();
+
+    if !claims
+        .get("passed")
+        .and_then(|p| p.as_bool())
+        .unwrap_or(false)
+    {
+        error_codes.push("verification-failed".to_string());
+    }
+
+    // Site key ownership & hostname check
+    if let Some(ref site) = matched_site {
+        if let Some(token_sk) = claims.get("sitekey").and_then(|v| v.as_str()) {
+            if token_sk != site.sitekey {
+                error_codes.push("invalid-input-secret".to_string());
+            }
+        }
+        if !state.site_registry.hostname_allowed(site, &token_hostname) {
+            error_codes.push("hostname-mismatch".to_string());
+        }
+    }
+
+    if let Some(ref expected_host) = req_data.expected_hostname {
+        if !expected_host.eq_ignore_ascii_case(&token_hostname) {
+            error_codes.push("hostname-mismatch".to_string());
+        }
+    }
+
+    if let Some(ref expected_act) = req_data.expected_action {
+        if token_action.as_deref() != Some(expected_act.as_str()) {
+            error_codes.push("action-mismatch".to_string());
+        }
+    }
+
+    // Enforce strict one-time token redemption using `jti`
+    if error_codes.is_empty() {
+        let jti_key = claims
+            .get("jti")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| hex::encode(Sha256::digest(req_data.response.as_bytes())));
+
+        if !state
+            .store
+            .consume_single_use("siteverify_jti", &jti_key, 360_000, current_ms)
+            .await
+        {
+            state
+                .metrics
+                .token_replay_blocked_total
+                .fetch_add(1, Ordering::Relaxed);
+            error_codes.push("timeout-or-duplicate".to_string());
+        }
+    }
+
     HttpResponse::Ok().json(CompatSiteVerifyResponse {
-        success,
-        challenge_ts: iso8601_timestamp(),
-        hostname: req_hostname(&req),
-        error_codes: if success {
-            vec![]
-        } else {
-            vec!["invalid-input-response".into()]
-        },
+        success: error_codes.is_empty(),
+        challenge_ts,
+        hostname: token_hostname,
+        action: token_action,
+        score: token_score,
+        risk_tier: token_tier,
+        error_codes,
     })
 }
 
-// Serve sensor.js static file
-async fn serve_sensor_js(state: web::Data<AppState>) -> impl Responder {
-    increment_metric(&state, "requests_total");
-    let sensor_path = std::path::Path::new(&client_dir()).join("src/sensor.js");
-    let mut file = match std::fs::File::open(sensor_path) {
-        Ok(f) => f,
-        Err(_) => return HttpResponse::InternalServerError().body("Sensor script not found"),
-    };
-
-    let mut contents = String::new();
-    if file.read_to_string(&mut contents).is_err() {
-        return HttpResponse::InternalServerError().body("Failed to read sensor script");
+async fn serve_sensor_js(req: HttpRequest, state: web::Data<AppState>) -> impl Responder {
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    if let Some(ref cached) = state.cached_sensor_js {
+        if let Some(inm) = req
+            .headers()
+            .get(header::IF_NONE_MATCH)
+            .and_then(|v| v.to_str().ok())
+        {
+            if inm.trim() == cached.etag {
+                return HttpResponse::NotModified()
+                    .insert_header((header::ETAG, cached.etag.clone()))
+                    .finish();
+            }
+        }
+        return HttpResponse::Ok()
+            .content_type("application/javascript; charset=utf-8")
+            .insert_header((header::CACHE_CONTROL, "public, max-age=3600"))
+            .insert_header((header::ETAG, cached.etag.clone()))
+            .body(cached.body.clone());
     }
 
-    HttpResponse::Ok()
-        .content_type("application/javascript")
-        .body(contents)
+    // Fallback load via blocking pool if cache was empty at boot
+    let dir = client_dir();
+    match web::block(move || std::fs::read_to_string(std::path::Path::new(&dir).join("src/sensor.js")))
+        .await
+    {
+        Ok(Ok(contents)) => HttpResponse::Ok()
+            .content_type("application/javascript; charset=utf-8")
+            .insert_header((header::CACHE_CONTROL, "public, max-age=3600"))
+            .body(contents),
+        _ => HttpResponse::InternalServerError().body("Sensor script not found"),
+    }
 }
 
-fn parse_payload_secret_key() -> std::io::Result<[u8; 32]> {
-    let key_value = env::var("PAYLOAD_SECRET_KEY").map_err(|_| {
-        std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "PAYLOAD_SECRET_KEY must be set to a 64-character hex string",
-        )
-    })?;
-
-    parse_payload_secret_key_value(&key_value)
-}
-
-// Endpoint to receive threat intelligence from federated peers
 async fn receive_threat_intel(
     intel: web::Json<ThreatIntelPayload>,
-    _req: HttpRequest,
+    req: HttpRequest,
     state: web::Data<AppState>,
 ) -> impl Responder {
-    increment_metric(&state, "requests_total");
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
     if !state.federation_enabled {
         return HttpResponse::Forbidden().body("Federation is disabled on this node");
     }
 
-    let peer_pubkey_opt;
-    let is_trusted_peers_empty;
+    let current_ms = now_ms();
+    let client_ip = extract_client_ip(&req, &state.trusted_proxies);
+    if state
+        .store
+        .check_rate_limit(
+            &format!("fed:{}", client_ip),
+            state.rate_limit_max_requests.saturating_mul(2),
+            state.rate_limit_window_ms,
+            current_ms,
+        )
+        .await
+        .is_err()
     {
-        let trusted_peers = state.trusted_peers.lock().unwrap();
-        peer_pubkey_opt = trusted_peers.get(&intel.source_node).cloned();
-        is_trusted_peers_empty = trusted_peers.is_empty();
+        state
+            .metrics
+            .rate_limited_total
+            .fetch_add(1, Ordering::Relaxed);
+        return HttpResponse::TooManyRequests()
+            .json(VerifyResponse::err("Federation rate limit exceeded."));
     }
 
-    if peer_pubkey_opt.is_none() && !is_trusted_peers_empty {
-        log::warn!(
-            "Rejected threat intel from untrusted source: {}",
-            intel.source_node
-        );
-        return HttpResponse::Forbidden().json(VerifyResponse::err("Unauthorized peer."));
-    }
+    // Require registered peer with valid Ed25519 verifying key (no unsigned federation ingest)
+    let pubkey = {
+        let trusted = lock_recover(&state.trusted_peers);
+        trusted.get(&intel.source_node).cloned()
+    };
 
-    if let Some(Some(pubkey)) = &peer_pubkey_opt {
-        let sig_hex = match &intel.signature {
-            Some(s) => s,
-            None => {
-                log::warn!("Missing signature from peer: {}", intel.source_node);
-                return HttpResponse::Forbidden()
-                    .json(VerifyResponse::err("Missing cryptographic signature."));
-            }
-        };
-
-        let sig_bytes = match hex::decode(sig_hex) {
-            Ok(b) => b,
-            Err(_) => {
-                log::warn!("Invalid signature format from peer: {}", intel.source_node);
-                return HttpResponse::BadRequest()
-                    .json(VerifyResponse::err("Invalid signature format."));
-            }
-        };
-
-        let signature = match Signature::from_slice(&sig_bytes) {
-            Ok(s) => s,
-            Err(_) => {
-                return HttpResponse::BadRequest()
-                    .json(VerifyResponse::err("Malformed signature."));
-            }
-        };
-
-        let payload_str = format!(
-            "{}_{}_{}_{}",
-            intel.anonymized_signature, intel.score, intel.timestamp, intel.source_node
-        );
-        if pubkey.verify(payload_str.as_bytes(), &signature).is_err() {
-            log::warn!(
-                "Cryptographic signature verification failed for peer: {}",
-                intel.source_node
-            );
-            return HttpResponse::Forbidden()
-                .json(VerifyResponse::err("Signature verification failed."));
+    let pubkey = match pubkey {
+        Some(pk) => pk,
+        None => {
+            return HttpResponse::Forbidden().json(VerifyResponse::err("Unauthorised peer."));
         }
+    };
+
+    let sig_hex = match &intel.signature {
+        Some(s) => s,
+        None => {
+            return HttpResponse::Forbidden()
+                .json(VerifyResponse::err("Missing cryptographic signature."));
+        }
+    };
+
+    let sig_bytes = match hex::decode(sig_hex) {
+        Ok(b) => b,
+        Err(_) => {
+            return HttpResponse::BadRequest()
+                .json(VerifyResponse::err("Invalid signature format."));
+        }
+    };
+
+    let signature = match Signature::from_slice(&sig_bytes) {
+        Ok(s) => s,
+        Err(_) => {
+            return HttpResponse::BadRequest().json(VerifyResponse::err("Malformed signature."));
+        }
+    };
+
+    // Support both exact `{score}` and fixed `{score:.4}` formatting for peer compatibility
+    let canonical_a = format!(
+        "{}_{}_{}_{}",
+        intel.anonymized_signature, intel.score, intel.timestamp, intel.source_node
+    );
+    let canonical_b = format!(
+        "{}_{:.4}_{}_{}",
+        intel.anonymized_signature, intel.score, intel.timestamp, intel.source_node
+    );
+    if pubkey.verify(canonical_a.as_bytes(), &signature).is_err()
+        && pubkey.verify(canonical_b.as_bytes(), &signature).is_err()
+    {
+        return HttpResponse::Forbidden()
+            .json(VerifyResponse::err("Signature verification failed."));
     }
 
-    if intel.score > 0.7 || intel.anonymized_signature.is_empty() {
-        log::warn!(
-            "Rejected invalid threat intel payload from {}",
-            intel.source_node
-        );
+    if intel.score > 0.7 || intel.score < 0.0 || intel.anonymized_signature.is_empty() {
         return HttpResponse::BadRequest()
             .json(VerifyResponse::err("Invalid threat signature data."));
     }
 
-    log::info!(
-        "Ingesting validated threat intelligence from {}: Signature {} with score {}",
-        intel.source_node,
-        intel.anonymized_signature,
-        intel.score
-    );
-    increment_metric(&state, "federation_ingests_total");
-
+    // Deduplicate federated signatures via shared store
+    if !state
+        .store
+        .consume_single_use("fed_intel", &intel.anonymized_signature, 900_000, current_ms)
+        .await
     {
-        let mut seen = state.seen_nonces.lock().unwrap();
-        let current_time = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as i64;
-        if seen.contains_key(&intel.anonymized_signature) {
-            return HttpResponse::Ok().json(VerifyResponse {
-                score: 1.0,
-                passed: true,
-                message: "Threat intelligence already known.".into(),
-                token: None,
-            });
-        }
-        seen.insert(intel.anonymized_signature.clone(), current_time);
+        return HttpResponse::Ok().json(VerifyResponse {
+            score: 1.0,
+            passed: true,
+            risk_tier: RiskTier::Allow,
+            recommended_difficulty: state.base_pow_difficulty,
+            message: "Threat intelligence already known.".into(),
+            token: None,
+            action: None,
+            reasons: vec![],
+        });
     }
 
-    if let Err(e) = append_threat_intel_record(
-        &state,
-        intel.timestamp,
-        &intel.source_node,
-        &intel.anonymized_signature,
-        intel.score,
-    ) {
-        log::error!("Failed to write threat intel to disk: {}", e);
+    state
+        .metrics
+        .federation_ingests_total
+        .fetch_add(1, Ordering::Relaxed);
+
+    // Feed threat signature directly into live behavioural scoring engine
+    state
+        .store
+        .record_threat_signature(
+            &intel.anonymized_signature,
+            1.0 - intel.score,
+            900_000,
+            current_ms,
+        )
+        .await;
+
+    // Offload disk persistence onto blocking pool
+    let log_path = state.threat_intel_log_path.clone();
+    let max_bytes = state.threat_intel_max_bytes;
+    let ts = intel.timestamp;
+    let src = intel.source_node.clone();
+    let sig = intel.anonymized_signature.clone();
+    let score = intel.score;
+    let _ = web::block(move || append_threat_intel_record(&log_path, max_bytes, ts, &src, &sig, score))
+        .await;
+
+    // Enforce gossip hop TTL (max 3 hops) + SSRF validation
+    if intel.hop_count < 3 {
+        let peers: Vec<String> = lock_recover(&state.trusted_peers).keys().cloned().collect();
+        let client = state.http_client.clone();
+        let allow_insecure = state.allow_insecure_peers;
+        let mut forward = intel.into_inner();
+        forward.hop_count = forward.hop_count.saturating_add(1);
+        let origin_node = forward.source_node.clone();
+
+        actix_web::rt::spawn(async move {
+            for peer in peers {
+                if peer == origin_node {
+                    continue;
+                }
+                let url = format!("{}/api/federation/intel", peer.trim_end_matches('/'));
+                if validate_outbound_url(&url, allow_insecure).is_err() {
+                    continue;
+                }
+                let _ = client.post(&url).json(&forward).send().await;
+            }
+        });
     }
-
-    let peers: Vec<String> = state
-        .trusted_peers
-        .lock()
-        .unwrap()
-        .keys()
-        .cloned()
-        .collect();
-    let client = state.http_client.clone();
-    let source_node = intel.source_node.clone();
-    let intel_payload = ThreatIntelPayload {
-        anonymized_signature: intel.anonymized_signature.clone(),
-        score: intel.score,
-        timestamp: intel.timestamp,
-        source_node: intel.source_node.clone(),
-        signature: intel.signature.clone(),
-    };
-
-    actix_web::rt::spawn(async move {
-        for peer in peers {
-            if peer == source_node {
-                continue;
-            }
-            let url = format!("{}/api/federation/intel", peer);
-            if let Err(e) = client.post(&url).json(&intel_payload).send().await {
-                log::debug!("Gossip forward failed to {}: {}", peer, e);
-            }
-        }
-    });
 
     HttpResponse::Ok().json(VerifyResponse {
         score: 1.0,
         passed: true,
+        risk_tier: RiskTier::Allow,
+        recommended_difficulty: state.base_pow_difficulty,
         message: "Threat intelligence ingested successfully.".into(),
         token: None,
+        action: None,
+        reasons: vec![],
     })
 }
 
-async fn metrics(state: web::Data<AppState>) -> impl Responder {
-    increment_metric(&state, "requests_total");
-    HttpResponse::Ok()
-        .content_type("text/plain; version=0.0.4")
-        .body(metrics_text(&state))
+fn check_operator_auth(req: &HttpRequest, state: &AppState, prefer_metrics_token: bool) -> bool {
+    let required_token = if prefer_metrics_token {
+        state
+            .metrics_token
+            .as_deref()
+            .or(state.admin_token.as_deref())
+    } else {
+        state.admin_token.as_deref()
+    };
+    match required_token {
+        Some(_) => verify_admin_auth(req, required_token),
+        None => true,
+    }
 }
 
-async fn discover_peers(state: web::Data<AppState>) -> impl Responder {
-    increment_metric(&state, "requests_total");
-    let peers = state
-        .trusted_peers
-        .lock()
-        .unwrap()
-        .keys()
-        .cloned()
-        .collect::<Vec<String>>();
+async fn metrics(req: HttpRequest, state: web::Data<AppState>) -> impl Responder {
+    if !check_operator_auth(&req, &state, true) {
+        return HttpResponse::Unauthorized().body("Unauthorised");
+    }
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    let m = &state.metrics;
+    let mut body = format!(
+        concat!(
+            "# TYPE opensentinel_requests_total counter\n",
+            "opensentinel_requests_total {}\n",
+            "# TYPE opensentinel_verify_requests_total counter\n",
+            "opensentinel_verify_requests_total {}\n",
+            "# TYPE opensentinel_federation_ingests_total counter\n",
+            "opensentinel_federation_ingests_total {}\n",
+            "# TYPE opensentinel_rate_limited_total counter\n",
+            "opensentinel_rate_limited_total {}\n",
+            "# TYPE opensentinel_health_checks_total counter\n",
+            "opensentinel_health_checks_total {}\n",
+            "# TYPE opensentinel_readiness_checks_total counter\n",
+            "opensentinel_readiness_checks_total {}\n",
+            "# TYPE opensentinel_readiness_failed_total counter\n",
+            "opensentinel_readiness_failed_total {}\n",
+            "# TYPE opensentinel_verify_failed_total counter\n",
+            "opensentinel_verify_failed_total {}\n",
+            "# TYPE opensentinel_verify_success_total counter\n",
+            "opensentinel_verify_success_total {}\n",
+            "# TYPE opensentinel_risk_step_up_total counter\n",
+            "opensentinel_risk_step_up_total {}\n",
+            "# TYPE opensentinel_risk_fallback_total counter\n",
+            "opensentinel_risk_fallback_total {}\n",
+            "# TYPE opensentinel_risk_block_total counter\n",
+            "opensentinel_risk_block_total {}\n",
+            "# TYPE opensentinel_token_replay_blocked_total counter\n",
+            "opensentinel_token_replay_blocked_total {}\n",
+            "# TYPE opensentinel_shadow_evaluations_total counter\n",
+            "opensentinel_shadow_evaluations_total {}\n",
+            "# TYPE opensentinel_shadow_agreements_total counter\n",
+            "opensentinel_shadow_agreements_total {}\n",
+            "# TYPE opensentinel_model_reloads_total counter\n",
+            "opensentinel_model_reloads_total {}\n"
+        ),
+        m.requests_total.load(Ordering::Relaxed),
+        m.verify_requests_total.load(Ordering::Relaxed),
+        m.federation_ingests_total.load(Ordering::Relaxed),
+        m.rate_limited_total.load(Ordering::Relaxed),
+        m.health_checks_total.load(Ordering::Relaxed),
+        m.readiness_checks_total.load(Ordering::Relaxed),
+        m.readiness_failed_total.load(Ordering::Relaxed),
+        m.verify_failed_total.load(Ordering::Relaxed),
+        m.verify_success_total.load(Ordering::Relaxed),
+        m.risk_step_up_total.load(Ordering::Relaxed),
+        m.risk_fallback_total.load(Ordering::Relaxed),
+        m.risk_block_total.load(Ordering::Relaxed),
+        m.token_replay_blocked_total.load(Ordering::Relaxed),
+        m.shadow_evaluations_total.load(Ordering::Relaxed),
+        m.shadow_agreements_total.load(Ordering::Relaxed),
+        m.model_reloads_total.load(Ordering::Relaxed),
+    );
+    body.push_str(&m.verify_latency.render_prometheus("opensentinel_verify_duration_seconds"));
+    body.push_str(
+        &m.inference_latency
+            .render_prometheus("opensentinel_inference_duration_seconds"),
+    );
+
+    HttpResponse::Ok()
+        .content_type("text/plain; version=0.0.4")
+        .body(body)
+}
+
+async fn reload_model_endpoint(req: HttpRequest, state: web::Data<AppState>) -> impl Responder {
+    if state.admin_token.is_none() || !verify_admin_auth(&req, state.admin_token.as_deref()) {
+        return HttpResponse::Unauthorized().json(VerifyResponse::err("Unauthorised."));
+    }
+    match web::block(ml::reload_models).await {
+        Ok(Ok((path, version, has_shadow))) => {
+            state
+                .metrics
+                .model_reloads_total
+                .fetch_add(1, Ordering::Relaxed);
+            HttpResponse::Ok().json(serde_json::json!({
+                "status": "reloaded",
+                "model_path": path,
+                "model_version": version,
+                "shadow_loaded": has_shadow
+            }))
+        }
+        Ok(Err(err)) => HttpResponse::InternalServerError().json(VerifyResponse::err(err)),
+        Err(_) => HttpResponse::InternalServerError()
+            .json(VerifyResponse::err("Model reload worker failed.")),
+    }
+}
+
+async fn discover_peers(req: HttpRequest, state: web::Data<AppState>) -> impl Responder {
+    if !check_operator_auth(&req, &state, false) {
+        return HttpResponse::Unauthorized().json(VerifyResponse::err("Unauthorised."));
+    }
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    let peers: Vec<serde_json::Value> = lock_recover(&state.trusted_peers)
+        .iter()
+        .map(|(url, vk)| {
+            serde_json::json!({
+                "url": url,
+                "pubkey": hex::encode(vk.as_bytes())
+            })
+        })
+        .collect();
     HttpResponse::Ok().json(peers)
 }
 
 async fn recent_threat_intel(
+    req: HttpRequest,
     query: web::Query<HashMap<String, String>>,
     state: web::Data<AppState>,
 ) -> impl Responder {
-    increment_metric(&state, "requests_total");
-
+    if !check_operator_auth(&req, &state, false) {
+        return HttpResponse::Unauthorized().json(VerifyResponse::err("Unauthorised."));
+    }
+    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
     let limit = query
         .get("limit")
         .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(25)
         .clamp(1, 100);
 
-    match read_recent_threat_intel_records(&state, limit) {
-        Ok(records) => HttpResponse::Ok().json(records),
-        Err(error) => HttpResponse::InternalServerError().json(VerifyResponse::err(format!(
-            "Failed to read threat intel records: {}",
-            error
-        ))),
+    let state_clone = state.clone();
+    match web::block(move || read_recent_threat_intel_records(&state_clone, limit)).await {
+        Ok(Ok(records)) => HttpResponse::Ok().json(records),
+        _ => HttpResponse::InternalServerError()
+            .json(VerifyResponse::err("Failed to read threat intel records.")),
     }
 }
 
-fn calculate_score(data: &RawVerifyRequest) -> f64 {
-    if data.mouse_events.len() < 5 && data.key_events.is_empty() {
-        return 0.0;
-    }
+// --- Behavioural Feature Extraction ---
 
-    let mut avg_deviation = 0.0;
-    let mut avg_speed = 0.0;
-    let mut speed_variance = 0.0;
+fn extract_features(data: &RawVerifyRequest) -> BehaviouralFeatures {
+    // Combine mouse + touch trajectories for modality-agnostic kinematics
+    let pointer_events: Vec<(f64, f64, f64)> = if !data.mouse_events.is_empty() {
+        data.mouse_events.clone()
+    } else {
+        data.touch_events.clone()
+    };
 
-    if data.mouse_events.len() > 10 {
-        avg_deviation = calculate_avg_deviation(&data.mouse_events);
-        let (speed, var) = calculate_speed_stats(&data.mouse_events);
-        avg_speed = speed;
-        speed_variance = var;
-    }
+    let (avg_deviation, avg_speed, speed_variance, accel_variance) = if pointer_events.len() >= 3 {
+        let dev = calculate_avg_deviation(&pointer_events);
+        let (spd, var, acc_var) = calculate_kinematics(&pointer_events);
+        (dev, spd, var, acc_var)
+    } else {
+        (0.0, 0.0, 0.0, 0.0)
+    };
 
-    let mut keystroke_interval = 200.0;
-    let mut keystroke_variance = 50.0;
+    let (keystroke_interval, keystroke_variance) = if data.key_events.len() >= 2 {
+        calculate_keystroke_stats(&data.key_events)
+    } else {
+        (180.0, 60.0)
+    };
 
-    if data.key_events.len() >= 2 {
-        let (interval, var) = calculate_keystroke_stats(&data.key_events);
-        keystroke_interval = interval;
-        keystroke_variance = var;
-    }
+    let (dwell_mean, dwell_variance) = calculate_dwell_stats(&data.key_dwell_ms);
 
-    match ml::predict_bot_probability(
+    let total_trust = data.trusted_event_count + data.untrusted_event_count;
+    let trusted_ratio = if total_trust > 0 {
+        data.trusted_event_count as f64 / total_trust as f64
+    } else {
+        1.0
+    };
+
+    BehaviouralFeatures {
         avg_deviation,
         avg_speed,
         speed_variance,
+        accel_variance,
         keystroke_interval,
         keystroke_variance,
-    ) {
-        Ok(human_prob) => human_prob,
-        Err(e) => {
-            log::error!("ML prediction failed: {}", e);
-            0.0
-        }
+        dwell_mean,
+        dwell_variance,
+        touch_count: data.touch_events.len(),
+        scroll_count: data.scroll_events.len(),
+        pointer_count: pointer_events.len(),
+        key_count: data.key_events.len(),
+        trusted_ratio,
+        time_to_first_interaction_ms: data.time_to_first_interaction_ms,
+        webdriver_detected: data.webdriver_detected,
+        has_touch_capability: data.has_touch_capability,
+        accessible_confirmed: data.accessible_confirmed,
     }
 }
 
@@ -1239,58 +1803,85 @@ fn calculate_avg_deviation(events: &[(f64, f64, f64)]) -> f64 {
     if denominator == 0.0 {
         return 0.0;
     }
-
     let mut total_deviation = 0.0;
-    for point in events.iter() {
-        let distance = (a * point.0 + b * point.1 + c).abs() / denominator;
-        total_deviation += distance;
+    for point in events {
+        total_deviation += (a * point.0 + b * point.1 + c).abs() / denominator;
     }
     total_deviation / events.len() as f64
 }
 
-fn calculate_speed_stats(events: &[(f64, f64, f64)]) -> (f64, f64) {
-    let mut variances = Vec::new();
-    let mut total_speed = 0.0;
-    let mut count = 0;
-
+fn calculate_kinematics(events: &[(f64, f64, f64)]) -> (f64, f64, f64) {
+    let mut speeds = Vec::new();
+    let mut dts = Vec::new();
     for window in events.windows(2) {
         let dx = window[1].0 - window[0].0;
         let dy = window[1].1 - window[0].1;
         let dt = window[1].2 - window[0].2;
         if dt > 0.0 {
-            let speed = (dx * dx + dy * dy).sqrt() / dt;
-            variances.push(speed);
-            total_speed += speed;
-            count += 1;
+            speeds.push((dx * dx + dy * dy).sqrt() / dt);
+            dts.push(dt);
         }
     }
-    if count == 0 {
-        return (0.0, 0.0);
+    if speeds.is_empty() {
+        return (0.0, 0.0, 0.0);
     }
-    let avg_speed = total_speed / count as f64;
-    let variance = variances
+    let avg_speed = speeds.iter().sum::<f64>() / speeds.len() as f64;
+    let speed_var = speeds
         .iter()
         .map(|s| (s - avg_speed).powi(2))
         .sum::<f64>()
-        / count as f64;
-    (avg_speed, variance)
+        / speeds.len() as f64;
+
+    let mut accels = Vec::new();
+    for i in 1..speeds.len() {
+        let dt = dts[i];
+        if dt > 0.0 {
+            accels.push((speeds[i] - speeds[i - 1]) / dt);
+        }
+    }
+    let accel_var = if accels.is_empty() {
+        0.0
+    } else {
+        let mean_a = accels.iter().sum::<f64>() / accels.len() as f64;
+        accels.iter().map(|a| (a - mean_a).powi(2)).sum::<f64>() / accels.len() as f64
+    };
+    (avg_speed, speed_var, accel_var)
 }
 
 fn calculate_keystroke_stats(events: &[(String, f64)]) -> (f64, f64) {
     let mut intervals = Vec::new();
     for window in events.windows(2) {
-        intervals.push(window[1].1 - window[0].1);
+        let dt = window[1].1 - window[0].1;
+        if dt >= 0.0 {
+            intervals.push(dt);
+        }
     }
     if intervals.is_empty() {
-        return (200.0, 50.0);
+        return (180.0, 60.0);
     }
-    let avg_interval = intervals.iter().sum::<f64>() / intervals.len() as f64;
-    let variance = intervals
+    let avg = intervals.iter().sum::<f64>() / intervals.len() as f64;
+    let var = intervals.iter().map(|i| (i - avg).powi(2)).sum::<f64>() / intervals.len() as f64;
+    (avg, var)
+}
+
+fn calculate_dwell_stats(dwells: &[f64]) -> (f64, f64) {
+    let valid: Vec<f64> = dwells
         .iter()
-        .map(|i| (i - avg_interval).powi(2))
-        .sum::<f64>()
-        / intervals.len() as f64;
-    (avg_interval, variance)
+        .copied()
+        .filter(|&d| d.is_finite() && d > 0.0 && d < 5000.0)
+        .collect();
+    if valid.is_empty() {
+        return (0.0, 0.0);
+    }
+    let mean = valid.iter().sum::<f64>() / valid.len() as f64;
+    let var = valid.iter().map(|d| (d - mean).powi(2)).sum::<f64>() / valid.len() as f64;
+    (mean, var)
+}
+
+#[derive(Deserialize)]
+struct DiscoveredPeer {
+    url: String,
+    pubkey: String,
 }
 
 #[actix_web::main]
@@ -1299,7 +1890,7 @@ async fn main() -> std::io::Result<()> {
 
     let port = env::var("PORT").unwrap_or_else(|_| "8080".to_string());
     let address = format!("0.0.0.0:{}", port);
-    let client_dir = client_dir();
+    let client_dir_path = client_dir();
     let allowed_origins = allowed_origins();
     let data_dir = data_dir();
     let threat_intel_log_path = std::path::Path::new(&data_dir)
@@ -1308,20 +1899,29 @@ async fn main() -> std::io::Result<()> {
         .to_string();
     let threat_intel_max_bytes = threat_intel_max_bytes();
     let (rate_limit_max_requests, rate_limit_window_ms) = rate_limit_settings();
+    let base_pow_difficulty = env::var("POW_DIFFICULTY")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(3)
+        .clamp(2, 6);
+    let allow_legacy_stateless_verify =
+        env::var("ALLOW_LEGACY_STATELESS_VERIFY").unwrap_or_else(|_| "false".into()) == "true";
+    let allow_insecure_peers =
+        env::var("ALLOW_INSECURE_PEERS").unwrap_or_else(|_| "false".into()) == "true";
 
     std::fs::create_dir_all(&data_dir)?;
 
     let federation_enabled =
         env::var("FEDERATION_ENABLED").unwrap_or_else(|_| "false".to_string()) == "true";
-    let trusted_peers_env = env::var("TRUSTED_PEERS").unwrap_or_else(|_| "".to_string());
-    let trusted_peers_keys_env =
-        env::var("TRUSTED_PEERS_PUBKEYS").unwrap_or_else(|_| "".to_string());
+    let trusted_peers_env = env::var("TRUSTED_PEERS").unwrap_or_default();
+    let trusted_peers_keys_env = env::var("TRUSTED_PEERS_PUBKEYS").unwrap_or_default();
 
-    let mut trusted_peers = HashMap::new();
+    let mut trusted_peers: HashMap<String, VerifyingKey> = HashMap::new();
     if !trusted_peers_env.is_empty() {
         let peers: Vec<String> = trusted_peers_env
             .split(',')
             .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
             .collect();
         let pubkeys: Vec<String> = trusted_peers_keys_env
             .split(',')
@@ -1329,95 +1929,127 @@ async fn main() -> std::io::Result<()> {
             .collect();
 
         for (i, peer) in peers.iter().enumerate() {
-            let pubkey = if i < pubkeys.len() && !pubkeys[i].is_empty() {
-                if let Ok(bytes) = hex::decode(&pubkeys[i]) {
-                    VerifyingKey::try_from(bytes.as_slice()).ok()
-                } else {
-                    None
+            if validate_outbound_url(peer, allow_insecure_peers).is_err() {
+                log::warn!("Skipping untrusted/unsafe peer URL: {}", peer);
+                continue;
+            }
+            if let Some(pk_hex) = pubkeys.get(i).filter(|s| !s.is_empty()) {
+                if let Ok(bytes) = hex::decode(pk_hex) {
+                    if let Ok(vk) = VerifyingKey::try_from(bytes.as_slice()) {
+                        trusted_peers.insert(peer.clone(), vk);
+                    }
                 }
-            } else {
-                None
-            };
-            trusted_peers.insert(peer.clone(), pubkey);
+            }
         }
     }
 
-    let node_signing_key = env::var("NODE_PRIVATE_KEY").ok().and_then(|k| {
-        if let Ok(bytes) = hex::decode(k) {
-            let mut array = [0u8; 32];
-            if bytes.len() == 32 {
-                array.copy_from_slice(&bytes);
-                Some(SigningKey::from_bytes(&array))
-            } else {
+    let payload_secret_key = parse_payload_secret_key()?;
+    let key_ring = KeyRing::from_env(&payload_secret_key);
+    let site_registry = SiteRegistry::from_env();
+    let trusted_proxies = TrustedProxyList::from_env();
+    let store = StateStore::from_env();
+    let admin_token = env::var("ADMIN_TOKEN").ok().filter(|s| !s.is_empty());
+    let metrics_token = env::var("METRICS_TOKEN").ok().filter(|s| !s.is_empty());
+
+    let alert_webhook_url = env::var("ALERT_WEBHOOK_URL")
+        .ok()
+        .filter(|u| !u.trim().is_empty())
+        .and_then(|u| match validate_outbound_url(&u, allow_insecure_peers) {
+            Ok(()) => Some(u),
+            Err(e) => {
+                log::warn!("Ignoring invalid ALERT_WEBHOOK_URL: {}", e);
                 None
             }
-        } else {
-            None
-        }
-    });
+        });
+    let alert_bot_surge_threshold = env::var("ALERT_BOT_SURGE_THRESHOLD")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(100);
 
-    let payload_secret_key = parse_payload_secret_key()?;
-    let admin_token = env::var("ADMIN_TOKEN").ok();
+    let cached_sensor_js = load_cached_sensor(&client_dir_path);
 
     let app_state = web::Data::new(AppState {
-        seen_nonces: Mutex::new(HashMap::new()),
-        active_challenges: Mutex::new(HashMap::new()),
-        request_counts: Mutex::new(HashMap::new()),
+        store,
         metrics: AppMetrics::default(),
         trusted_peers: Mutex::new(trusted_peers),
         federation_enabled,
+        allow_insecure_peers,
         http_client: Client::builder()
             .timeout(Duration::from_secs(3))
             .build()
             .unwrap(),
-        node_signing_key,
+        key_ring,
+        site_registry,
+        trusted_proxies,
         payload_secret_key,
         threat_intel_log_path,
         threat_intel_max_bytes,
         rate_limit_max_requests,
         rate_limit_window_ms,
+        base_pow_difficulty,
+        allow_legacy_stateless_verify,
         admin_token,
-        start_time: std::time::Instant::now(),
+        metrics_token,
+        alert_webhook_url,
+        alert_bot_surge_threshold,
+        last_webhook_alert_ms: AtomicU64::new(0),
+        cached_sensor_js,
+        start_time: Instant::now(),
     });
 
-    log::info!("Starting OpenSentinel server at http://{}", address);
-    if federation_enabled {
-        let peers_count = app_state.trusted_peers.lock().unwrap().len();
-        log::info!("Federation ENABLED. Trusted peers: {}", peers_count);
-        if app_state.node_signing_key.is_some() {
-            log::info!("Node cryptographic signing is ENABLED.");
-        } else {
-            log::warn!(
-                "Node cryptographic signing is DISABLED (NODE_PRIVATE_KEY not set or invalid)."
-            );
-        }
+    // Warm up ONNX session pool on boot
+    if let Err(e) = ml::check_ready() {
+        log::warn!("ONNX model not yet ready at startup: {}", e);
+    }
 
+    log::info!(
+        "{{\"event\":\"server_start\",\"address\":\"{}\",\"kid\":\"{}\",\"state_backend\":\"{}\",\"multi_tenant\":{}}}",
+        address,
+        app_state.key_ring.primary_kid(),
+        app_state.store.backend_name(),
+        app_state.site_registry.is_enforced()
+    );
+
+    if federation_enabled {
         if let Ok(discovery_url) = env::var("FEDERATION_DISCOVERY_URL") {
-            log::info!("Federation discovery ENABLED: {}", discovery_url);
-            let state_clone = app_state.clone();
-            actix_web::rt::spawn(async move {
-                let mut interval = actix_web::rt::time::interval(Duration::from_secs(60));
-                loop {
-                    interval.tick().await;
-                    match state_clone.http_client.get(&discovery_url).send().await {
-                        Ok(resp) if resp.status().is_success() => {
-                            if let Ok(peers) = resp.json::<Vec<String>>().await {
-                                let mut trusted = state_clone.trusted_peers.lock().unwrap();
-                                for peer in peers {
-                                    trusted.entry(peer).or_insert(None);
+            if validate_outbound_url(&discovery_url, allow_insecure_peers).is_ok() {
+                let state_clone = app_state.clone();
+                actix_web::rt::spawn(async move {
+                    let mut interval = actix_web::rt::time::interval(Duration::from_secs(60));
+                    loop {
+                        interval.tick().await;
+                        match state_clone.http_client.get(&discovery_url).send().await {
+                            Ok(resp) if resp.status().is_success() => {
+                                if let Ok(peers) = resp.json::<Vec<DiscoveredPeer>>().await {
+                                    let mut trusted = lock_recover(&state_clone.trusted_peers);
+                                    for p in peers {
+                                        if validate_outbound_url(
+                                            &p.url,
+                                            state_clone.allow_insecure_peers,
+                                        )
+                                        .is_err()
+                                        {
+                                            continue;
+                                        }
+                                        if let Ok(bytes) = hex::decode(&p.pubkey) {
+                                            if let Ok(vk) = VerifyingKey::try_from(bytes.as_slice())
+                                            {
+                                                trusted.entry(p.url).or_insert(vk);
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                            _ => log::warn!("Failed to fetch authenticated peers from discovery"),
                         }
-                        _ => log::warn!("Failed to fetch peers from discovery service"),
                     }
-                }
-            });
+                });
+            }
         }
     }
 
     HttpServer::new(move || {
         let cors = build_cors(&allowed_origins);
-
         App::new()
             .app_data(app_state.clone())
             .wrap(cors)
@@ -1428,9 +2060,17 @@ async fn main() -> std::io::Result<()> {
             .service(web::resource("/challenge").route(web::get().to(get_challenge)))
             .service(web::resource("/.well-known/jwks.json").route(web::get().to(jwks)))
             .service(
+                web::resource("/.well-known/private-token-issuer-directory")
+                    .route(web::get().to(privacy_pass_directory)),
+            )
+            .service(
                 web::resource("/compat/siteverify")
                     .route(web::post().to(compat_siteverify))
                     .route(web::get().to(compat_siteverify)),
+            )
+            .service(
+                web::resource("/api/admin/reload-model")
+                    .route(web::post().to(reload_model_endpoint)),
             )
             .service(
                 web::resource("/api/federation/recent").route(web::get().to(recent_threat_intel)),
@@ -1444,7 +2084,7 @@ async fn main() -> std::io::Result<()> {
             )
             .service(web::resource("/api/dashboard").route(web::get().to(dashboard::dashboard)))
             .service(web::resource("/src/sensor.js").route(web::get().to(serve_sensor_js)))
-            .service(fs::Files::new("/", client_dir.clone()).index_file("index.html"))
+            .service(fs::Files::new("/", client_dir_path.clone()).index_file("index.html"))
     })
     .bind(address)?
     .run()
@@ -1454,270 +2094,243 @@ async fn main() -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::security::{constant_time_eq, SiteConfig};
     use actix_web::{body::to_bytes, test, App};
+    use ed25519_dalek::SigningKey;
 
-    fn test_state(federation_enabled: bool) -> web::Data<AppState> {
+    fn test_state(federation_enabled: bool, sites: Vec<SiteConfig>) -> web::Data<AppState> {
+        let secret = [7u8; 32];
+        let primary = SigningKey::from_bytes(&[11u8; 32]);
+        let previous = SigningKey::from_bytes(&[22u8; 32]).verifying_key();
         web::Data::new(AppState {
-            seen_nonces: Mutex::new(HashMap::new()),
-            active_challenges: Mutex::new(HashMap::new()),
-            request_counts: Mutex::new(HashMap::new()),
+            store: StateStore::new_in_memory(),
             metrics: AppMetrics::default(),
             trusted_peers: Mutex::new(HashMap::new()),
             federation_enabled,
-            http_client: Client::builder().build().expect("test client should build"),
-            node_signing_key: None,
-            payload_secret_key: [7u8; 32],
-            threat_intel_log_path: "threat_intel.log".to_string(),
+            allow_insecure_peers: false,
+            http_client: Client::builder().build().expect("test client"),
+            key_ring: KeyRing::new(primary, vec![previous]),
+            site_registry: SiteRegistry::from_configs(sites),
+            trusted_proxies: TrustedProxyList::parse("10.0.0.0/8"),
+            payload_secret_key: secret,
+            threat_intel_log_path: "threat_intel_test.log".to_string(),
             threat_intel_max_bytes: 1024,
             rate_limit_max_requests: 60,
             rate_limit_window_ms: 60_000,
+            base_pow_difficulty: 3,
+            allow_legacy_stateless_verify: false,
             admin_token: Some("test_admin_token".to_string()),
-            start_time: std::time::Instant::now(),
+            metrics_token: Some("test_metrics_token".to_string()),
+            alert_webhook_url: None,
+            alert_bot_surge_threshold: 100,
+            last_webhook_alert_ms: AtomicU64::new(0),
+            cached_sensor_js: Some(CachedAsset {
+                body: "/* sensor */".to_string(),
+                etag: "\"abc123\"".to_string(),
+            }),
+            start_time: Instant::now(),
         })
     }
 
-    #[actix_web::test]
-    async fn parses_valid_payload_key() {
-        let key = parse_payload_secret_key_value(
-            "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
-        )
-        .expect("valid payload key should parse");
-
-        assert_eq!(key[0], 1);
-        assert_eq!(key[31], 32);
+    #[test]
+    fn constant_time_equality_works() {
+        assert!(constant_time_eq(b"secret-token", b"secret-token"));
+        assert!(!constant_time_eq(b"secret-token", b"secret-tokeN"));
+        assert!(!constant_time_eq(b"short", b"longer"));
     }
 
-    #[actix_web::test]
-    async fn rejects_invalid_payload_key_length() {
-        let error = parse_payload_secret_key_value("0102").unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    #[test]
+    fn ssrf_validator_blocks_private_and_metadata_urls() {
+        assert!(validate_outbound_url("https://node.azanianeagle.co.za", false).is_ok());
+        assert!(validate_outbound_url("http://169.254.169.254/latest/meta-data", false).is_err());
+        assert!(validate_outbound_url("https://127.0.0.1:8080/intel", false).is_err());
+        assert!(validate_outbound_url("https://10.0.0.5/intel", false).is_err());
+        assert!(validate_outbound_url("https://localhost/intel", false).is_err());
+        assert!(validate_outbound_url("file:///etc/passwd", false).is_err());
     }
 
-    #[actix_web::test]
-    async fn verifies_pow_hash_and_prefix() {
-        let prefix = "opensentinel".to_string();
-        let mut nonce = 0u64;
-
-        let pow = loop {
-            let candidate = format!("{}{}", prefix, nonce);
-            let hash = hex::encode(Sha256::digest(candidate.as_bytes()));
-
-            if hash.starts_with("000") {
-                break PoWData {
-                    prefix: prefix.clone(),
-                    nonce,
-                    hash,
-                };
-            }
-
-            nonce += 1;
-        };
-
-        assert!(verify_pow(&pow));
+    #[test]
+    fn rfc3339_formatting_matches_epoch_and_known_date() {
+        assert_eq!(format_rfc3339_utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(format_rfc3339_utc(1_700_000_000), "2023-11-14T22:13:20Z");
     }
 
-    #[actix_web::test]
-    async fn rate_limit_blocks_after_threshold() {
-        let state = test_state(true);
+    #[test]
+    fn key_ring_supports_zero_downtime_rotation() {
+        let old_key = SigningKey::from_bytes(&[33u8; 32]);
+        let new_key = SigningKey::from_bytes(&[44u8; 32]);
+        let old_ring = KeyRing::new(old_key.clone(), vec![]);
+        let rotated_ring = KeyRing::new(new_key, vec![old_key.verifying_key()]);
 
-        for _ in 0..60 {
-            check_rate_limit("127.0.0.1", &state, 1_000).expect("first requests should pass");
-        }
-
-        let response =
-            check_rate_limit("127.0.0.1", &state, 1_000).expect_err("limit should trigger");
-        assert_eq!(
-            response.status(),
-            actix_web::http::StatusCode::TOO_MANY_REQUESTS
+        let token = old_ring.create_jwt(
+            true,
+            0.92,
+            "allow",
+            now_ms(),
+            "jti-rotate-1",
+            "opensentinel.azanianeagle.co.za",
+            Some("login"),
+            None,
         );
+        let claims = rotated_ring
+            .verify_jwt(&token)
+            .expect("rotated ring must verify tokens signed by previous key");
+        assert_eq!(claims["action"], "login");
+        assert_eq!(rotated_ring.jwks_entries().len(), 2);
     }
 
     #[actix_web::test]
-    async fn threat_intel_log_rotates_when_too_large() {
-        let temp_dir = std::env::temp_dir().join("opensentinel-rotate-test");
-        let _ = std::fs::create_dir_all(&temp_dir);
-
-        let log_path = temp_dir.join("threat_intel.log");
-        std::fs::write(&log_path, "x".repeat(128)).expect("should create oversized log");
-
-        rotate_threat_intel_log(&log_path, 16).expect("rotation should succeed");
-
-        assert!(!log_path.exists());
-        assert!(log_path.with_extension("log.1").exists());
-
-        let _ = std::fs::remove_file(log_path.with_extension("log.1"));
-        let _ = std::fs::remove_dir_all(temp_dir);
-    }
-
-    #[actix_web::test]
-    async fn recent_threat_intel_reports_records() {
-        let temp_dir = std::env::temp_dir().join("opensentinel-recent-test");
-        let _ = std::fs::create_dir_all(&temp_dir);
-
-        let log_path = temp_dir.join("threat_intel.log");
-        std::fs::write(
-            &log_path,
-            "1700000000,node-a,abc123,0.3\n1700000001,node-b,def456,0.2\n",
+    async fn siteverify_enforces_secret_action_hostname_and_one_time_redemption() {
+        let state = test_state(
+            false,
+            vec![SiteConfig {
+                sitekey: "pk_live_za".into(),
+                secret: "sk_live_za".into(),
+                hostnames: vec!["*.azanianeagle.co.za".into()],
+                actions: vec!["login".into(), "checkout".into()],
+            }],
+        );
+        let app = test::init_service(
+            App::new().app_data(state.clone()).service(
+                web::resource("/compat/siteverify").route(web::post().to(compat_siteverify)),
+            ),
         )
-        .expect("should write log file");
-
-        let state = web::Data::new(AppState {
-            seen_nonces: Mutex::new(HashMap::new()),
-            active_challenges: Mutex::new(HashMap::new()),
-            request_counts: Mutex::new(HashMap::new()),
-            metrics: AppMetrics::default(),
-            trusted_peers: Mutex::new(HashMap::new()),
-            federation_enabled: true,
-            http_client: Client::builder().build().expect("test client should build"),
-            node_signing_key: None,
-            payload_secret_key: [7u8; 32],
-            threat_intel_log_path: log_path.to_string_lossy().to_string(),
-            threat_intel_max_bytes: 1024,
-            rate_limit_max_requests: 60,
-            rate_limit_window_ms: 60_000,
-            admin_token: Some("test_admin_token".to_string()),
-            start_time: std::time::Instant::now(),
-        });
-
-        let app = test::init_service(App::new().app_data(state).service(
-            web::resource("/api/federation/recent").route(web::get().to(recent_threat_intel)),
-        ))
         .await;
 
-        let request = test::TestRequest::get()
-            .uri("/api/federation/recent?limit=1")
+        let token = state.key_ring.create_jwt(
+            true,
+            0.91,
+            "allow",
+            now_ms(),
+            "jti-once-123",
+            "opensentinel.azanianeagle.co.za",
+            Some("login"),
+            Some("pk_live_za"),
+        );
+
+        // Wrong secret rejected
+        let bad_secret = test::TestRequest::post()
+            .uri("/compat/siteverify")
+            .set_json(serde_json::json!({ "secret": "wrong", "response": token }))
             .to_request();
-        let response = test::call_service(&app, request).await;
-        assert!(response.status().is_success());
+        let resp = test::call_service(&app, bad_secret).await;
+        let body = String::from_utf8(to_bytes(resp.into_body()).await.unwrap().to_vec()).unwrap();
+        assert!(body.contains("invalid-input-secret"));
 
-        let body = to_bytes(response.into_body())
-            .await
-            .expect("body should read");
-        let text = String::from_utf8(body.to_vec()).expect("valid utf8 body");
-        assert!(text.contains("node-b"));
+        // Action mismatch rejected (without consuming token)
+        let bad_action = test::TestRequest::post()
+            .uri("/compat/siteverify")
+            .set_json(serde_json::json!({
+                "secret": "sk_live_za",
+                "response": token,
+                "expected_action": "checkout"
+            }))
+            .to_request();
+        let resp = test::call_service(&app, bad_action).await;
+        let body = String::from_utf8(to_bytes(resp.into_body()).await.unwrap().to_vec()).unwrap();
+        assert!(body.contains("action-mismatch"));
 
-        let _ = std::fs::remove_file(log_path);
-        let _ = std::fs::remove_dir_all(temp_dir);
+        // First valid redemption succeeds with RFC 3339 challenge_ts
+        let good_req = test::TestRequest::post()
+            .uri("/compat/siteverify")
+            .set_json(serde_json::json!({
+                "secret": "sk_live_za",
+                "response": token,
+                "expected_hostname": "opensentinel.azanianeagle.co.za",
+                "expected_action": "login"
+            }))
+            .to_request();
+        let resp = test::call_service(&app, good_req).await;
+        let body = String::from_utf8(to_bytes(resp.into_body()).await.unwrap().to_vec()).unwrap();
+        assert!(body.contains("\"success\":true"));
+        assert!(body.contains("T") && body.contains("Z"));
+
+        // Second redemption of same token fails as duplicate replay
+        let replay_req = test::TestRequest::post()
+            .uri("/compat/siteverify")
+            .set_json(serde_json::json!({
+                "secret": "sk_live_za",
+                "response": token,
+                "expected_action": "login"
+            }))
+            .to_request();
+        let resp = test::call_service(&app, replay_req).await;
+        let body = String::from_utf8(to_bytes(resp.into_body()).await.unwrap().to_vec()).unwrap();
+        assert!(body.contains("timeout-or-duplicate"));
     }
 
     #[actix_web::test]
-    async fn healthz_reports_ok() {
+    async fn metrics_requires_auth_and_exposes_histograms() {
+        let state = test_state(false, vec![]);
         let app = test::init_service(
             App::new()
-                .app_data(test_state(true))
-                .service(web::resource("/healthz").route(web::get().to(healthz))),
-        )
-        .await;
-
-        let request = test::TestRequest::get().uri("/healthz").to_request();
-        let response = test::call_service(&app, request).await;
-        assert!(response.status().is_success());
-
-        let bytes = to_bytes(response.into_body())
-            .await
-            .expect("body should read");
-        let body = String::from_utf8(bytes.to_vec()).expect("valid utf8 body");
-        assert!(body.contains("\"status\":\"ok\""));
-    }
-
-    #[actix_web::test]
-    async fn readyz_reports_ready_with_model() {
-        let app = test::init_service(
-            App::new()
-                .app_data(test_state(true))
-                .service(web::resource("/readyz").route(web::get().to(readyz))),
-        )
-        .await;
-
-        let request = test::TestRequest::get().uri("/readyz").to_request();
-        let response = test::call_service(&app, request).await;
-        assert!(response.status().is_success());
-    }
-
-    #[actix_web::test]
-    async fn metrics_reports_counters() {
-        let app = test::init_service(
-            App::new()
-                .app_data(test_state(true))
+                .app_data(state)
                 .service(web::resource("/metrics").route(web::get().to(metrics))),
         )
         .await;
 
-        let request = test::TestRequest::get().uri("/metrics").to_request();
-        let response = test::call_service(&app, request).await;
-        assert!(response.status().is_success());
-    }
+        let unauth = test::TestRequest::get().uri("/metrics").to_request();
+        assert_eq!(
+            test::call_service(&app, unauth).await.status(),
+            actix_web::http::StatusCode::UNAUTHORIZED
+        );
 
-    #[actix_web::test]
-    async fn challenge_endpoint_returns_challenge_data() {
-        let app = test::init_service(
-            App::new()
-                .app_data(test_state(true))
-                .service(web::resource("/challenge").route(web::get().to(get_challenge))),
-        )
-        .await;
-
-        let request = test::TestRequest::get().uri("/challenge").to_request();
-        let response = test::call_service(&app, request).await;
-        assert!(response.status().is_success());
-
-        let bytes = to_bytes(response.into_body()).await.unwrap();
-        let body = String::from_utf8(bytes.to_vec()).unwrap();
-        assert!(body.contains("challenge_id"));
-        assert!(body.contains("session_key"));
-    }
-
-    #[actix_web::test]
-    async fn jwks_endpoint_returns_ed25519_jwk() {
-        let app = test::init_service(
-            App::new()
-                .app_data(test_state(true))
-                .service(web::resource("/.well-known/jwks.json").route(web::get().to(jwks))),
-        )
-        .await;
-
-        let request = test::TestRequest::get()
-            .uri("/.well-known/jwks.json")
+        let authed = test::TestRequest::get()
+            .uri("/metrics")
+            .insert_header(("Authorization", "Bearer test_metrics_token"))
             .to_request();
-        let response = test::call_service(&app, request).await;
-        assert!(response.status().is_success());
-
-        let bytes = to_bytes(response.into_body()).await.unwrap();
-        let body = String::from_utf8(bytes.to_vec()).unwrap();
-        assert!(body.contains("Ed25519"));
-        assert!(body.contains("\"kty\":\"OKP\""));
+        let resp = test::call_service(&app, authed).await;
+        assert!(resp.status().is_success());
+        let body = String::from_utf8(to_bytes(resp.into_body()).await.unwrap().to_vec()).unwrap();
+        assert!(body.contains("opensentinel_verify_duration_seconds_bucket"));
+        assert!(body.contains("opensentinel_readiness_failed_total"));
     }
 
-    #[actix_web::test]
-    async fn compat_siteverify_handles_requests() {
-        let state = test_state(true);
-        let app =
-            test::init_service(App::new().app_data(state.clone()).service(
-                web::resource("/compat/siteverify").route(web::post().to(compat_siteverify)),
-            ))
-            .await;
+    #[test]
+    fn behavioural_engine_distinguishes_humans_mobile_and_bots() {
+        let desktop_human = BehaviouralFeatures {
+            avg_deviation: 12.4,
+            avg_speed: 0.85,
+            speed_variance: 0.24,
+            accel_variance: 0.015,
+            keystroke_interval: 165.0,
+            keystroke_variance: 1800.0,
+            dwell_mean: 92.0,
+            dwell_variance: 320.0,
+            pointer_count: 30,
+            key_count: 10,
+            trusted_ratio: 1.0,
+            time_to_first_interaction_ms: 820.0,
+            ..Default::default()
+        };
+        let mobile_human = BehaviouralFeatures {
+            touch_count: 6,
+            scroll_count: 4,
+            avg_deviation: 2.1,
+            trusted_ratio: 1.0,
+            time_to_first_interaction_ms: 600.0,
+            has_touch_capability: true,
+            ..Default::default()
+        };
+        let linear_webdriver_bot = BehaviouralFeatures {
+            avg_deviation: 0.01,
+            avg_speed: 15.0,
+            speed_variance: 0.00001,
+            keystroke_interval: 12.0,
+            keystroke_variance: 0.2,
+            pointer_count: 25,
+            key_count: 12,
+            trusted_ratio: 0.2,
+            webdriver_detected: true,
+            ..Default::default()
+        };
 
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as i64;
-        let signing_key = get_signing_key(&state);
-        let token = create_verification_token(&signing_key, true, 0.95, now_ms);
+        let d_out = evaluate_behaviour(&desktop_human, 0.0, 3);
+        let m_out = evaluate_behaviour(&mobile_human, 0.0, 3);
+        let b_out = evaluate_behaviour(&linear_webdriver_bot, 0.0, 3);
 
-        let request = test::TestRequest::post()
-            .uri("/compat/siteverify")
-            .set_json(serde_json::json!({
-                "secret": "test_secret",
-                "response": token,
-                "remoteip": "127.0.0.1"
-            }))
-            .to_request();
-
-        let response = test::call_service(&app, request).await;
-        assert!(response.status().is_success());
-
-        let bytes = to_bytes(response.into_body()).await.unwrap();
-        let body = String::from_utf8(bytes.to_vec()).unwrap();
-        assert!(body.contains("\"success\":true"));
+        assert!(d_out.passed, "desktop human should pass: {:?}", d_out);
+        assert!(m_out.passed, "mobile touch human should pass: {:?}", m_out);
+        assert!(!b_out.passed && b_out.risk_tier == RiskTier::Block);
     }
 }

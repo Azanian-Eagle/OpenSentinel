@@ -5,18 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-07
+
+### Added
+- **Multi-Tenant Sitekeys & Token Binding**: Added `SITE_KEYS_JSON` multi-tenant configuration with per-tenant secrets, allowed hostnames, PoW difficulties, and score thresholds. Tokens now embed `action`, `hostname`, `sitekey`, and unique `jti` claims, enforced on `POST /compat/siteverify` with one-time redemption.
+- **Zero-Downtime Ed25519 Key Rotation & Privacy Pass Directory**: Added `KeyRing` multi-key support (`NODE_PREVIOUS_KEYS`), deterministic `kid` JWT headers, multi-key `GET /.well-known/jwks.json`, and RFC 9576/9578 `GET /.well-known/private-token-issuer-directory`.
+- **Redis / Valkey Distributed State Store**: Added `REDIS_URL` support via a zero-dependency async RESP2 client for cluster-wide rate limits, one-time challenge/token redemption, and threat-cluster penalties, with bounded in-memory failover.
+- **Adaptive Risk Tiers & Accessible Fallback**: Introduced four-tier risk verdicts (`allow`, `step_up_pow`, `challenge_fallback`, `block`) and a WCAG 2.1 AA drop-in form widget (`OpenSentinel.renderWidget()` and React `<OpenSentinelWidget />`).
+- **Off-Thread Web Worker Proof-of-Work & Multi-Modal Sensor**: Added Blob Web Worker SHA-256 PoW bound to `challenge_id`, plus mobile touch, scroll, keystroke dwell time, and `isTrusted` capture in `client/src/sensor.js`.
+- **Zero-Downtime ONNX Model Hot-Reloading & Shadow Mode**: Added pooled concurrent ONNX sessions (`OPEN_SENTINEL_ML_POOL_SIZE`), authenticated `POST /api/admin/reload-model`, and parallel shadow/canary model evaluation (`OPEN_SENTINEL_SHADOW_MODEL_PATH`).
+- **Node.js / Edge SDK & Edge Proxy Templates**: Added zero-dependency `@azanian-eagle/opensentinel-node` (offline Ed25519 JWKS verification, Express middleware, Web Fetch helper) and edge templates for NGINX `auth_request`, Traefik `ForwardAuth`, and Cloudflare Workers.
+- **Prometheus Latency Histograms, Structured JSON Logs & Bot-Surge Webhooks**: Added `opensentinel_verify_duration_seconds` histograms, p50/p95/p99 dashboard cards, PII-free hashed IP JSON logs, and `ALERT_WEBHOOK_URL` bot-surge alerts.
+
+### Security & Reliability Fixes
+- Enforced single-use signed challenges on `/verify`, strict trusted-proxy CIDR IP extraction (`TRUSTED_PROXIES`), constant-time Bearer/Basic admin authentication, outbound peer destination validation for federation, hop limits (`max 3`), and authenticated `/metrics` and federation read endpoints.
+- Eliminated external CDN scripts from `/api/dashboard` with a self-contained inline chart and strict CSP headers, fixed millisecond timestamp rendering, and fixed chunked base64 encoding for large encrypted payloads in `sensor.js`.
+- Hardened Docker Compose, Dockerfile, Kubernetes, and Helm manifests with non-root UID `10001`, read-only root filesystems, dropped Linux capabilities, `startupProbe`, `PodDisruptionBudget`, Valkey sidecar, and fixed `PrometheusRule` alerts (`opensentinel_readiness_failed_total`).
+- Calibrated `scripts/train_model.py` to match runtime `px/ms` kinematics with probability calibration (`CalibratedClassifierCV`) and multi-cohort human/bot distributions.
+
+### Documentation
+- Standardised all repository documentation, SDK guides, and website pages on South African English and updated service URLs to `https://opensentinel.azanianeagle.co.za/` and `hello@azanianeagle.co.za`.
+
 ## [1.1.2] - 2026-11-10
 
 ### Changed
-- **Synchronized Multi-Registry Ecosystem Release**: Bumped workspace and package manifests across `@azanian-eagle/opensentinel-client`, `@azanian-eagle/opensentinel-react`, `azanian-eagle-opensentinel`, `opensentinel-server`, and Helm chart `k8s/helm/opensentinel` to version `1.1.2`.
+- **Synchronised Multi-Registry Ecosystem Release**: Bumped workspace and package manifests across `@azanian-eagle/opensentinel-client`, `@azanian-eagle/opensentinel-react`, `azanian-eagle-opensentinel`, `opensentinel-server`, and Helm chart `k8s/helm/opensentinel` to version `1.1.2`.
 - **PyPI Metadata & Trove Classifiers**: Added `Framework :: Django` classifier alongside `FastAPI` and `Flask`.
 - **Artifact Hub Repository Metadata**: Added `artifacthub-repo.yml` repository configuration for automated indexing and official Kubernetes Helm chart verification.
 
 ## [1.1.1] - 2026-10-21
 
 ### Fixed
-- **Python SDK Middleware `siteverify` positional parameters**: Updated `OpenSentinelMiddleware` to accept `secret: str = ""` upon initialization and forward `secret` and client IP address (`remoteip`) to `client.siteverify()`.
-- **Python SDK Endpoint URL Normalization**: Resolved 404 errors by stripping trailing `/verify` path segments from `endpoint` during `OpenSentinelClient.__init__`.
+- **Python SDK Middleware `siteverify` positional parameters**: Updated `OpenSentinelMiddleware` to accept `secret: str = ""` upon initialisation and forward `secret` and client IP address (`remoteip`) to `client.siteverify()`.
+- **Python SDK Endpoint URL Normalisation**: Resolved 404 errors by stripping trailing `/verify` path segments from `endpoint` during `OpenSentinelClient.__init__`.
 - **JS Client Sensor Singular `endpoint` Support**: Fixed `sensor.js` `OpenSentinel.init()` to support `config.endpoint` as a singular string alongside `config.endpoints` array.
 - **Node.js / SSR Safety**: Guarded `window.addEventListener` and `window.innerWidth` in `sensor.js` with `typeof window !== 'undefined'` checks to prevent `ReferenceError: window is not defined` in Next.js / Remix / SSR environments.
 - **React SDK `scriptUrl` Auto-Derivation**: Fixed `useOpenSentinel` to strip trailing `/verify` path segments from base URLs before auto-deriving `scriptUrl`.

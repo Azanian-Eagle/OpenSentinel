@@ -81,3 +81,32 @@ jobs:
         run: playwright install --with-deps
       - name: Run E2E Tests
         run: python3 tests/integration_tests.py
+
+  sdk-and-accuracy-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install root dependencies
+        run: npm ci
+      - name: Lint JavaScript entry points
+        run: npm run lint
+      - name: Run Client, Node SDK, React SDK, Accuracy & Release Suites
+        run: |
+          npm test
+          node --test sdk/node/test/index.test.js
+          node --test sdk/react/opensentinel-react/test/index.test.js
+          node --test tests/accuracy_security_reliability_suite.mjs
+          node --test tests/dev_server_and_release.test.mjs
+          node test_ssr.js
+      - name: Run Python SDK Unit Tests
+        run: python3 sdk/python/test_python_sdk.py
+      - name: Verify Static Site Build
+        run: npm run build

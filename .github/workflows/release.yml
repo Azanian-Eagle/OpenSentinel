@@ -51,7 +51,7 @@ jobs:
                         with open(fpath, 'w', encoding='utf-8') as f:
                             f.write(c)
 
-                files_json = ['package.json', 'sdk/react/opensentinel-react/package.json']
+                files_json = ['package.json', 'sdk/node/package.json', 'sdk/react/opensentinel-react/package.json']
                 for fpath in files_json:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
@@ -71,6 +71,7 @@ jobs:
                     with open('k8s/helm/opensentinel/Chart.yaml', 'r', encoding='utf-8') as f:
                         c = f.read()
                     c = re.sub(r'^version: .*', f'version: {tag}', c, flags=re.MULTILINE)
+                    c = re.sub(r'^appVersion: .*', f'appVersion: \"{tag}\"', c, flags=re.MULTILINE)
                     with open('k8s/helm/opensentinel/Chart.yaml', 'w') as f:
                         f.write(c)
                 '''))"
@@ -135,7 +136,7 @@ jobs:
                         with open(fpath, 'w', encoding='utf-8') as f:
                             f.write(c)
 
-                files_json = ['package.json', 'sdk/react/opensentinel-react/package.json']
+                files_json = ['package.json', 'sdk/node/package.json', 'sdk/react/opensentinel-react/package.json']
                 for fpath in files_json:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
@@ -155,6 +156,7 @@ jobs:
                     with open('k8s/helm/opensentinel/Chart.yaml', 'r', encoding='utf-8') as f:
                         c = f.read()
                     c = re.sub(r'^version: .*', f'version: {tag}', c, flags=re.MULTILINE)
+                    c = re.sub(r'^appVersion: .*', f'appVersion: \"{tag}\"', c, flags=re.MULTILINE)
                     with open('k8s/helm/opensentinel/Chart.yaml', 'w') as f:
                         f.write(c)
                 '''))"
@@ -230,7 +232,7 @@ jobs:
                         with open(fpath, 'w', encoding='utf-8') as f:
                             f.write(c)
 
-                files_json = ['package.json', 'sdk/react/opensentinel-react/package.json']
+                files_json = ['package.json', 'sdk/node/package.json', 'sdk/react/opensentinel-react/package.json']
                 for fpath in files_json:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
@@ -250,6 +252,7 @@ jobs:
                     with open('k8s/helm/opensentinel/Chart.yaml', 'r', encoding='utf-8') as f:
                         c = f.read()
                     c = re.sub(r'^version: .*', f'version: {tag}', c, flags=re.MULTILINE)
+                    c = re.sub(r'^appVersion: .*', f'appVersion: \"{tag}\"', c, flags=re.MULTILINE)
                     with open('k8s/helm/opensentinel/Chart.yaml', 'w') as f:
                         f.write(c)
                 '''))"
@@ -319,7 +322,7 @@ jobs:
                         with open(fpath, 'w', encoding='utf-8') as f:
                             f.write(c)
 
-                files_json = ['package.json', 'sdk/react/opensentinel-react/package.json']
+                files_json = ['package.json', 'sdk/node/package.json', 'sdk/react/opensentinel-react/package.json']
                 for fpath in files_json:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
@@ -339,6 +342,7 @@ jobs:
                     with open('k8s/helm/opensentinel/Chart.yaml', 'r', encoding='utf-8') as f:
                         c = f.read()
                     c = re.sub(r'^version: .*', f'version: {tag}', c, flags=re.MULTILINE)
+                    c = re.sub(r'^appVersion: .*', f'appVersion: \"{tag}\"', c, flags=re.MULTILINE)
                     with open('k8s/helm/opensentinel/Chart.yaml', 'w') as f:
                         f.write(c)
                 '''))"

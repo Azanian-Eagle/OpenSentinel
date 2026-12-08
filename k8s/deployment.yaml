@@ -6,6 +6,11 @@ metadata:
     app: opensentinel
 spec:
   replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: opensentinel
@@ -14,30 +19,67 @@ spec:
       labels:
         app: opensentinel
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: opensentinel
       containers:
       - name: opensentinel
-        image: ghcr.io/azanian-eagle/opensentinel:latest
-        imagePullPolicy: Always
+        image: ghcr.io/azanian-eagle/opensentinel:v1.2.0
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+              - ALL
         ports:
         - containerPort: 8080
         envFrom:
         - secretRef:
             name: opensentinel-secrets
+        startupProbe:
+          httpGet:
+            path: /readyz
+            port: 8080
+          failureThreshold: 30
+          periodSeconds: 2
         livenessProbe:
           httpGet:
             path: /healthz
             port: 8080
-          initialDelaySeconds: 15
-          periodSeconds: 20
+          initialDelaySeconds: 10
+          periodSeconds: 15
         readinessProbe:
           httpGet:
             path: /readyz
             port: 8080
           initialDelaySeconds: 5
           periodSeconds: 10
+        resources:
+          requests:
+            cpu: 150m
+            memory: 192Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
         volumeMounts:
         - name: data-volume
           mountPath: /app/server/data
+        - name: tmp-volume
+          mountPath: /tmp
       volumes:
       - name: data-volume
+        emptyDir: {}
+      - name: tmp-volume
         emptyDir: {}

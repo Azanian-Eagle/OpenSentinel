@@ -37,7 +37,8 @@ OpenSentinel is distributed across major package ecosystems:
 
 ## Explore & Connect
 
-- **Documentation & Live Demo:** [https://azanian-eagle.github.io/OpenSentinel/](https://azanian-eagle.github.io/OpenSentinel/)
+- **Documentation & Live Demo:** [https://opensentinel.azanianeagle.co.za/](https://opensentinel.azanianeagle.co.za/)
+- **Website:** [https://azanianeagle.co.za](https://azanianeagle.co.za)
 - **Repository:** [Azanian-Eagle/OpenSentinel](https://github.com/Azanian-Eagle/OpenSentinel)
 - **Creator Profile:** [Azanian Eagle on GitHub](https://github.com/Azanian-Eagle)
-- **Contact:** `azanian.eagle@gmail.com`
+- **Contact:** `hello@azanianeagle.co.za`

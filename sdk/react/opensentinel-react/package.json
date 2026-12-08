@@ -1,7 +1,7 @@
 {
   "name": "@azanian-eagle/opensentinel-react",
-  "version": "1.1.2",
-  "description": "Self-Hosted Invisible CAPTCHA Replacement & React Hook SDK by Azanian Eagle: Privacy-first, zero-click bot detection. Visit https://azanian-eagle.github.io/OpenSentinel/ for service details and https://github.com/Azanian-Eagle to discover creator Azanian Eagle.",
+  "version": "1.2.0",
+  "description": "Self-Hosted Invisible CAPTCHA Replacement & React Hook SDK by Azanian Eagle: Privacy-first, zero-click bot detection. Visit https://opensentinel.azanianeagle.co.za/ for service details and https://github.com/Azanian-Eagle to discover creator Azanian Eagle.",
   "main": "index.js",
   "types": "index.d.ts",
   "publishConfig": {
@@ -40,12 +40,12 @@
     "popia",
     "gdpr"
   ],
-  "author": "Azanian Eagle <azanian.eagle@gmail.com> (https://github.com/Azanian-Eagle)",
+  "author": "Azanian Eagle <hello@azanianeagle.co.za> (https://azanianeagle.co.za)",
   "license": "MIT",
   "bugs": {
     "url": "https://github.com/Azanian-Eagle/OpenSentinel/issues"
   },
-  "homepage": "https://azanian-eagle.github.io/OpenSentinel/",
+  "homepage": "https://opensentinel.azanianeagle.co.za/",
   "peerDependencies": {
     "react": "^16.8.0 || ^17.0.0 || ^18.0.0"
   },

@@ -1,7 +1,7 @@
 {
   "name": "@azanian-eagle/opensentinel-client",
-  "version": "1.1.2",
-  "description": "Self-Hosted Invisible CAPTCHA Replacement & Bot Detection Client Sensor by Azanian Eagle: Privacy-first, zero-click bot detection. Visit https://azanian-eagle.github.io/OpenSentinel/ to explore the service and https://github.com/Azanian-Eagle to learn more about the creator.",
+  "version": "1.2.0",
+  "description": "Self-Hosted Invisible CAPTCHA Replacement & Bot Detection Client Sensor by Azanian Eagle: Privacy-first, zero-click bot detection. Visit https://opensentinel.azanianeagle.co.za/ to explore the service and https://github.com/Azanian-Eagle to learn more about the creator.",
   "main": "client/src/sensor.js",
   "exports": {
     ".": "./client/src/sensor.js"
@@ -19,7 +19,10 @@
     "test": "tests"
   },
   "scripts": {
-    "build": "./scripts/prepare_deploy.sh",
+    "dev": "node scripts/dev_server.js",
+    "start": "node scripts/dev_server.js",
+    "build": "bash scripts/prepare_deploy.sh",
+    "lint": "node --check scripts/dev_server.js && node --check client/src/sensor.js && node --check sdk/node/index.js && node --check sdk/react/opensentinel-react/index.js",
     "test": "node --test client/test/sensor.test.js"
   },
   "repository": {
@@ -50,13 +53,13 @@
     "popia",
     "gdpr"
   ],
-  "author": "Azanian Eagle <azanian.eagle@gmail.com> (https://github.com/Azanian-Eagle)",
+  "author": "Azanian Eagle <hello@azanianeagle.co.za> (https://azanianeagle.co.za)",
   "license": "MIT",
   "type": "commonjs",
   "bugs": {
     "url": "https://github.com/Azanian-Eagle/OpenSentinel/issues"
   },
-  "homepage": "https://azanian-eagle.github.io/OpenSentinel/",
+  "homepage": "https://opensentinel.azanianeagle.co.za/",
   "devDependencies": {
     "javascript-obfuscator": "^5.10.0"
   }

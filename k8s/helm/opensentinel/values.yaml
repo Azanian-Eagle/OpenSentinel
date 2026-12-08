@@ -2,8 +2,8 @@ replicaCount: 3
 
 image:
   repository: ghcr.io/azanian-eagle/opensentinel
-  pullPolicy: Always
-  tag: "latest"
+  pullPolicy: IfNotPresent
+  tag: "1.2.0"
 
 service:
   type: ClusterIP
@@ -11,18 +11,46 @@ service:
 
 resources:
   limits:
-    cpu: 200m
-    memory: 256Mi
+    cpu: 500m
+    memory: 512Mi
   requests:
-    cpu: 100m
-    memory: 128Mi
+    cpu: 150m
+    memory: 192Mi
 
 autoscaling:
   enabled: true
   minReplicas: 3
   maxReplicas: 10
-  targetCPUUtilizationPercentage: 80
+  targetCPUUtilizationPercentage: 75
   targetMemoryUtilizationPercentage: 80
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+
+redis:
+  # Provide a Redis or Valkey URI via Secret or override here for multi-replica shared state
+  url: ""
 
 secretName: opensentinel-secrets
 
@@ -39,3 +67,6 @@ externalSecrets:
     - secretKey: PAYLOAD_SECRET_KEY
       remoteRef:
         key: "opensentinel/payload-secret-key"
+    - secretKey: REDIS_URL
+      remoteRef:
+        key: "opensentinel/redis-url"

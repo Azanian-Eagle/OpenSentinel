@@ -6,13 +6,13 @@ long_description = (this_directory / "README.md").read_text(encoding="utf-8") if
 
 setup(
     name="azanian-eagle-opensentinel",
-    version="1.1.2",
-    description="Self-Hosted Invisible CAPTCHA Replacement & Bot Detection Python SDK by Azanian Eagle: Zero-click verification and middleware for FastAPI, Flask, and Django. Visit https://azanian-eagle.github.io/OpenSentinel/ to explore the service and https://github.com/Azanian-Eagle for creator profile.",
+    version="1.2.0",
+    description="Self-Hosted Invisible CAPTCHA Replacement & Bot Detection Python SDK by Azanian Eagle: Zero-click verification and middleware for FastAPI, Flask, and Django. Visit https://opensentinel.azanianeagle.co.za/ to explore the service and https://github.com/Azanian-Eagle for creator profile.",
     long_description=long_description,
     long_description_content_type="text/markdown",
     author="Azanian Eagle",
-    author_email="azanian.eagle@gmail.com",
-    url="https://azanian-eagle.github.io/OpenSentinel/",
+    author_email="hello@azanianeagle.co.za",
+    url="https://opensentinel.azanianeagle.co.za/",
     packages=find_packages(),
     install_requires=[],
     python_requires=">=3.7",
@@ -58,10 +58,10 @@ setup(
         "Topic :: Software Development :: Libraries :: Python Modules",
     ],
     project_urls={
-        "Homepage": "https://azanian-eagle.github.io/OpenSentinel/",
+        "Homepage": "https://opensentinel.azanianeagle.co.za/",
         "Repository": "https://github.com/Azanian-Eagle/OpenSentinel",
         "Documentation": "https://github.com/Azanian-Eagle/OpenSentinel#readme",
         "Bug Tracker": "https://github.com/Azanian-Eagle/OpenSentinel/issues",
-        "Live Demo": "https://azanian-eagle.github.io/OpenSentinel/demo.html",
+        "Live Demo": "https://opensentinel.azanianeagle.co.za/demo.html",
     },
 )

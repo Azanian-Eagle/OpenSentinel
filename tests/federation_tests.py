@@ -76,6 +76,7 @@ def start_server():
     env = os.environ.copy()
     env["PORT"] = str(SERVER_PORT)
     env["FEDERATION_ENABLED"] = "true"
+    env["ALLOW_INSECURE_PEERS"] = "true"
     env["TRUSTED_PEERS"] = f"http://localhost:{MOCK_PEER_PORT}"
     env["TRUSTED_PEERS_PUBKEYS"] = PEER_PUBLIC_KEY_HEX
     env["NODE_PRIVATE_KEY"] = NODE_PRIVATE_KEY_HEX
@@ -198,19 +199,24 @@ def test_receive_invalid_signature():
 def test_gossip_broadcast():
     print("\nTesting: Gossip broadcast on bot detection...")
 
+    with urllib.request.urlopen(f"{SERVER_URL}/challenge") as ch_resp:
+        challenge = json.loads(ch_resp.read().decode("utf-8"))
+
     timestamp = int(time.time() * 1000)
-    prefix = f"{timestamp}rand"
+    prefix = challenge["challenge_id"]
+    target = "0" * challenge.get("difficulty", 3)
     nonce = 0
     while True:
         msg = f"{prefix}{nonce}".encode('utf-8')
         h = hashlib.sha256(msg).hexdigest()
-        if h.startswith("000"):
+        if h.startswith(target):
             break
         nonce += 1
 
     raw_payload = {
         "mouse_events": [[10, 10, timestamp], [20, 20, timestamp+10], [30, 30, timestamp+20], [40, 40, timestamp+30], [50, 50, timestamp+40]],
         "key_events": [["KeyA", timestamp], ["KeyB", timestamp+10]],
+        "webdriver_detected": True,
         "user_agent": "test-bot",
         "timestamp": timestamp,
         "pow": {
@@ -222,7 +228,7 @@ def test_gossip_broadcast():
 
     import base64
 
-    key = bytes([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32])
+    key = bytes.fromhex(challenge["session_key"])
     aesgcm = AESGCM(key)
     iv = os.urandom(12)
 
@@ -231,7 +237,8 @@ def test_gossip_broadcast():
 
     req_payload = {
         "data": base64.b64encode(ct).decode('utf-8'),
-        "iv": base64.b64encode(iv).decode('utf-8')
+        "iv": base64.b64encode(iv).decode('utf-8'),
+        "challenge_id": challenge["challenge_id"]
     }
 
     status, response = make_request("/verify", req_payload)
@@ -248,7 +255,7 @@ def test_gossip_broadcast():
     if intel.get("source_node") != "test_node_main":
         raise Exception(f"Unexpected source_node: {intel.get('source_node')}")
 
-    payload_str = f"{intel['anonymized_signature']}_{intel['score']}_{intel['timestamp']}_{intel['source_node']}"
+    payload_str = f"{intel['anonymized_signature']}_{intel['score']:.4f}_{intel['timestamp']}_{intel['source_node']}"
 
     try:
         sig_bytes = binascii.unhexlify(intel['signature'])

@@ -76,7 +76,7 @@ jobs:
           annotations: |
             org.opencontainers.image.title=OpenSentinel Server
             org.opencontainers.image.description=OpenSentinel high-performance backend server and ONNX machine learning engine for non-invasive CAPTCHA-free bot detection
-            org.opencontainers.image.url=https://azanian-eagle.github.io/OpenSentinel/
+            org.opencontainers.image.url=https://opensentinel.azanianeagle.co.za/
             org.opencontainers.image.source=https://github.com/Azanian-Eagle/OpenSentinel
             org.opencontainers.image.vendor=Azanian Eagle
             org.opencontainers.image.licenses=MIT

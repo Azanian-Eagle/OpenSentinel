@@ -1,12 +1,12 @@
 [package]
 name = "opensentinel-server"
-version = "1.1.2"
+version = "1.2.0"
 edition = "2021"
-authors = ["Azanian Eagle <azanian.eagle@gmail.com>"]
-description = "Self-Hosted Invisible CAPTCHA Replacement & Local ONNX Engine in Rust by Azanian Eagle: Privacy-first, zero-click bot detection. Visit https://azanian-eagle.github.io/OpenSentinel/ to explore the service and https://github.com/Azanian-Eagle for creator profile."
+authors = ["Azanian Eagle <hello@azanianeagle.co.za>"]
+description = "Self-Hosted Invisible CAPTCHA Replacement & Local ONNX Engine in Rust by Azanian Eagle: Privacy-first, zero-click bot detection. Visit https://opensentinel.azanianeagle.co.za/ to explore the service and https://github.com/Azanian-Eagle for creator profile."
 license = "MIT"
 repository = "https://github.com/Azanian-Eagle/OpenSentinel"
-homepage = "https://azanian-eagle.github.io/OpenSentinel/"
+homepage = "https://opensentinel.azanianeagle.co.za/"
 documentation = "https://github.com/Azanian-Eagle/OpenSentinel#readme"
 readme = "README.md"
 keywords = ["captcha", "bot-detection", "security", "privacy", "anti-bot"]
@@ -25,7 +25,7 @@ actix-cors = "0.7.1"
 base64 = "0.22.1"
 sha2 = "0.11.0"
 reqwest = { version = "0.12.0", default-features = false, features = ["rustls-tls-native-roots", "json"] }
-tokio = { version = "1.52.3", features = ["rt", "rt-multi-thread", "macros", "sync"] }
+tokio = { version = "1.52.3", features = ["rt", "rt-multi-thread", "macros", "sync", "net", "io-util", "time"] }
 hex = "0.4.3"
 ed25519-dalek = { version = "2.2.0", features = ["rand_core"] }
 rand = "0.10.1"

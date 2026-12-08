@@ -1,19 +1,20 @@
 # OpenSentinel Python SDK
 
-Official Python SDK for **OpenSentinel**, engineered by **Azanian Eagle** to provide server-side validation and client-telemetry verification for non-invasive, privacy-preserving CAPTCHA-free bot detection.
+Official Python SDK for **OpenSentinel**, engineered by **Azanian Eagle** to provide server-side validation, multi-endpoint failover, JWKS retrieval, and framework middleware for non-invasive, privacy-preserving bot detection.
 
 ## About OpenSentinel & Azanian Eagle
 
-Engineered by [Azanian Eagle](https://github.com/Azanian-Eagle), OpenSentinel is built on the core principle of **digital sovereignty** and **user privacy**. Legacy CAPTCHA tools require users to decode image puzzles, exploiting human attention and harvesting personal tracking data to train third-party artificial intelligence models.
+Engineered by [Azanian Eagle](https://azanianeagle.co.za), OpenSentinel is built on the core principles of **digital sovereignty** and **user privacy**. Legacy CAPTCHA tools require users to decode image puzzles, exploiting human attention and harvesting personal tracking data to train commercial artificial intelligence models.
 
-OpenSentinel replaces intrusive visual puzzles with frictionless telemetry analysis. By evaluating abstract human interaction parameters—such as mouse trajectory curvature, speed variance, and keystroke flight dynamics—OpenSentinel detects automated software bots without collecting personally identifiable information (PII).
+OpenSentinel replaces intrusive visual puzzles with frictionless behavioural analysis. By evaluating abstract interaction kinematics—mouse curvature, touch gestures, scroll cadence, and keystroke flight and dwell dynamics—OpenSentinel detects automated bots without collecting personally identifiable information (PII).
 
 ### Key Features
-- **Zero Visual Friction:** Eliminates image selection puzzles and visual challenges for end-users.
-- **Lightweight Standard Library Dependencies:** Built using Python standard libraries (`urllib`, `json`), requiring zero external pip dependencies.
-- **Privacy-First Architecture:** Zero tracking cookies, zero fingerprinting, and full compliance with South Africa's **Protection of Personal Information Act (POPIA)**, GDPR, and CCPA.
-- **Server-Side Payload Validation & Siteverify Drop-In:** Verify raw telemetry or drop-in tokens via `/compat/siteverify`.
-- **Framework Middleware Helpers:** Pre-built decorators and dependencies for FastAPI and Flask (`OpenSentinelMiddleware`).
+- **Zero External Dependencies:** Built purely on the Python standard library (`urllib`, `json`, `time`) with strict request timeouts.
+- **High-Availability Failover & Retries:** Accepts multiple backend endpoints with automatic exponential backoff retry on transient `5xx` or network failures.
+- **Multi-Tenant Siteverify Validation:** Drop-in `/compat/siteverify` integration supporting `secret`, `expected_hostname`, and `expected_action` binding alongside one-time token redemption.
+- **Cached JWKS Retrieval:** Built-in `get_jwks()` helper with configurable TTL caching for zero-downtime Ed25519 key rotation.
+- **Framework Middleware Helpers:** Ready-to-use decorators and dependencies for **FastAPI**, **Flask**, and **Django** (`OpenSentinelMiddleware`).
+- **Privacy-First Compliance:** Zero tracking cookies, zero fingerprinting, and strict alignment with South Africa's **Protection of Personal Information Act (POPIA)**, GDPR, and CCPA.
 
 ---
 
@@ -37,35 +38,46 @@ pipenv install azanian-eagle-opensentinel
 
 ## Implementation & Usage Guide
 
-### 1. Basic Client Usage
+### 1. Client Initialisation with Failover & Strict Timeouts
 
-Initialize `OpenSentinelClient` with your self-hosted or managed OpenSentinel endpoint, then verify the payload received from your frontend client:
+Initialise `OpenSentinelClient` with a primary endpoint or a list of failover nodes:
 
 ```python
 from opensentinel import OpenSentinelClient
 
-# Initialize client with OpenSentinel server endpoint URL (base URL or base URL with /verify)
-client = OpenSentinelClient(endpoint="https://api.yourdomain.com")
+client = OpenSentinelClient(
+    endpoints=[
+        "https://za-node.yourdomain.com",
+        "https://eu-node.yourdomain.com",
+    ],
+    timeout=5.0,
+    max_retries=2,
+    backoff_base=0.15,
+)
 
-# Payload received from frontend sensor (contains encrypted telemetry and IV)
-incoming_payload = {
-    "data": "A1b2C3d4E5f6...",  # AES-256-GCM ciphertext
-    "iv": "X1y2Z3a4b5c6=="     # Base64 IV
-}
+# Verify a token received from the browser widget or sensor
+verification = client.siteverify(
+    secret="sk_live_your_tenant_secret",
+    response_token=submitted_token,
+    remoteip=request_ip,
+    expected_hostname="app.yourdomain.com",
+    expected_action="login",
+)
 
-try:
-    # Submit payload for verification
-    result = client.verify(incoming_payload)
+if verification.get("success"):
+    print(f"Humanity verified! Score: {verification.get('score')}")
+else:
+    print(f"Verification rejected: {verification.get('error-codes')}")
+```
 
-    if result.get("passed"):
-        print(f"Humanity verified! Score: {result.get('score')}")
-        # Process user request (e.g., allow login, comment submission)
-    else:
-        print(f"Bot detected or verification failed: {result.get('message')}")
-        # Block request or trigger secondary security challenge
+### 2. Fetching Challenges & Cached JWKS
 
-except Exception as e:
-    print(f"Verification error: {str(e)}")
+```python
+# Request an ephemeral single-use challenge for a specific tenant and action
+challenge = client.get_challenge(sitekey="pk_live_your_sitekey", action="checkout")
+
+# Fetch active and rotating Ed25519 public keys (cached for jwks_ttl_seconds)
+jwks = client.get_jwks()
 ```
 
 ---
@@ -75,100 +87,93 @@ except Exception as e:
 ### FastAPI Integration
 
 ```python
-from fastapi import FastAPI, HTTPException, Request
-from opensentinel import OpenSentinelClient
+from fastapi import Depends, FastAPI
+from opensentinel import OpenSentinelClient, OpenSentinelMiddleware
 
 app = FastAPI()
-sentinel = OpenSentinelClient(endpoint="http://localhost:8080")
+sentinel = OpenSentinelClient(endpoint="https://opensentinel.yourdomain.com", timeout=5.0)
+middleware = OpenSentinelMiddleware(
+    sentinel,
+    secret="sk_live_your_tenant_secret",
+    expected_hostname="app.yourdomain.com",
+)
 
 @app.post("/api/login")
-async def login(request: Request):
-    data = await request.json()
-    payload = data.get("sentinel_payload")
-
-    if not payload:
-        raise HTTPException(status_code=400, detail="Missing OpenSentinel telemetry payload")
-
-    try:
-        verification = sentinel.verify(payload)
-        if not verification.get("passed"):
-            raise HTTPException(status_code=403, detail="Security check failed: Bot activity detected")
-    except Exception as err:
-        raise HTTPException(status_code=500, detail=f"Sentinel service error: {str(err)}")
-
-    return {"status": "authenticated"}
+async def login(verification=Depends(middleware.fastapi_dependency(expected_action="login"))):
+    return {"status": "authenticated", "score": verification.get("score")}
 ```
 
 ### Flask Integration
 
 ```python
-from flask import Flask, request, jsonify
-from opensentinel import OpenSentinelClient
+from flask import Flask, jsonify
+from opensentinel import OpenSentinelClient, OpenSentinelMiddleware
 
 app = Flask(__name__)
-sentinel = OpenSentinelClient(endpoint="http://localhost:8080")
+sentinel = OpenSentinelClient(endpoint="https://opensentinel.yourdomain.com", timeout=5.0)
+middleware = OpenSentinelMiddleware(
+    sentinel,
+    secret="sk_live_your_tenant_secret",
+    expected_hostname="app.yourdomain.com",
+)
 
 @app.route("/submit-form", methods=["POST"])
+@middleware.flask_verify(expected_action="contact")
 def submit_form():
-    payload = request.json.get("opensentinel")
-
-    if not payload:
-        return jsonify({"error": "Missing verification payload"}), 400
-
-    result = sentinel.verify(payload)
-    if not result.get("passed"):
-        return jsonify({"error": "Human verification failed"}), 403
-
     return jsonify({"success": True, "message": "Form submitted successfully"})
+```
+
+### Django Integration
+
+```python
+from django.http import JsonResponse
+from opensentinel import OpenSentinelClient, OpenSentinelMiddleware
+
+sentinel = OpenSentinelClient(endpoint="https://opensentinel.yourdomain.com", timeout=5.0)
+middleware = OpenSentinelMiddleware(
+    sentinel,
+    secret="sk_live_your_tenant_secret",
+    expected_hostname="app.yourdomain.com",
+)
+
+@middleware.django_verify(expected_action="signup")
+def signup_view(request):
+    return JsonResponse({"status": "verified", "score": request.opensentinel.get("score")})
 ```
 
 ---
 
 ## Class Reference & Methods
 
-### `OpenSentinelClient(endpoint: str)`
+### `OpenSentinelClient(endpoint=None, endpoints=None, timeout=5.0, max_retries=2, backoff_base=0.15, jwks_ttl_seconds=300)`
 
-- **`endpoint`** (`str`): Base URL of your OpenSentinel server instance (e.g. `'https://api.yourdomain.com'`).
+- **`endpoint` / `endpoints`**: One or more base URLs of your OpenSentinel server instances (trailing `/verify` segments are normalised automatically).
+- **`timeout`**: Per-attempt socket timeout in seconds (default `5.0`).
+- **`max_retries`**: Retries per endpoint on transient network or `5xx` errors.
+- **`jwks_ttl_seconds`**: Cache TTL for `get_jwks()` responses.
 
-#### Method: `verify(payload: dict) -> dict`
+#### `verify(payload: dict) -> dict`
+Submits an encrypted client telemetry payload (`{'data': str, 'iv': str, 'challenge_id': str, ...}`) to `/verify`.
 
-Submits client telemetry payload dictionary (`{'data': str, 'iv': str}`) to the backend `/verify` endpoint.
+#### `siteverify(secret=None, response_token=None, remoteip=None, expected_hostname=None, expected_action=None) -> dict`
+Drop-in verification call against `/compat/siteverify` for Turnstile, reCAPTCHA, and hCaptcha migration. Supports single positional parameter `siteverify(token)` or full keyword arguments.
 
-#### Method: `siteverify(secret: str = None, response_token: str = None, remoteip: str = None) -> dict`
+#### `get_challenge(sitekey=None, action=None, step_up=False) -> dict`
+Fetches a short-lived challenge token, derived session key, and Proof-of-Work difficulty from `GET /challenge`.
 
-Drop-in verification call against `/compat/siteverify` for Turnstile/reCAPTCHA migration. Supports single positional parameter `siteverify(token)` or keyword arguments `siteverify(secret=secret, response_token=token, remoteip=ip)`. Returns `{'success': bool, 'challenge_ts': str, 'hostname': str}`.
-
-#### Method: `get_challenge() -> dict`
-
-Fetches a short-lived challenge token and public key from `GET /challenge`.
-
----
-
-## Middleware & Decorator Usage (`OpenSentinelMiddleware`)
-
-```python
-from opensentinel import OpenSentinelClient, OpenSentinelMiddleware
-
-client = OpenSentinelClient("http://localhost:8080")
-middleware = OpenSentinelMiddleware(client, secret="your_siteverify_secret")
-
-# Flask view decorator
-@app.route("/protected", methods=["POST"])
-@middleware.flask_verify()
-def protected_route():
-    return {"status": "ok"}
-```
+#### `get_jwks(force_refresh=False) -> dict`
+Retrieves the server's active and rotating Ed25519 public key set from `GET /.well-known/jwks.json` with local TTL caching.
 
 ---
 
 ## Regulatory Compliance & Privacy
 
 OpenSentinel is engineered by **Azanian Eagle** to respect digital sovereignty and global privacy standards:
-- **POPIA (South Africa):** Fully compliant as no personal identifiable information (PII) is captured or stored.
-- **GDPR & CCPA:** Compliant due to complete absence of tracking cookies, device fingerprinting, and third-party data selling.
+- **POPIA (South Africa):** Fully compliant as no personally identifiable information (PII) is captured or stored.
+- **GDPR & CCPA:** Compliant due to the complete absence of tracking cookies, device fingerprinting, and third-party data brokering.
 
 ---
 
 ## Licence
 
-Distributed under the **MIT Licence**. Engineered with pride by **Azanian Eagle**.
+Distributed under the **MIT Licence**. Engineered with pride in South Africa by **Azanian Eagle**. Contact: `hello@azanianeagle.co.za`.

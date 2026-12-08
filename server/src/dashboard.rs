@@ -2,147 +2,115 @@ use actix_web::http::header;
 use actix_web::{web, HttpRequest, HttpResponse, Responder};
 use std::sync::atomic::Ordering;
 
-use crate::read_recent_threat_intel_records;
-use crate::AppState;
-use base64::Engine;
+use crate::security::verify_admin_auth;
+use crate::{read_recent_threat_intel_records, AppState};
 
 pub async fn dashboard(req: HttpRequest, state: web::Data<AppState>) -> impl Responder {
-    let auth_header = req.headers().get(header::AUTHORIZATION);
-    let admin_token = match &state.admin_token {
-        Some(t) => t,
-        None => {
-            return HttpResponse::Forbidden().body("Dashboard is disabled. Configure ADMIN_TOKEN.")
-        }
-    };
+    if state.admin_token.is_none() {
+        return HttpResponse::Forbidden().body("Dashboard is disabled. Configure ADMIN_TOKEN.");
+    }
 
-    let is_authorized = if let Some(auth_value) = auth_header {
-        if let Ok(auth_str) = auth_value.to_str() {
-            if let Some(credentials) = auth_str.strip_prefix("Basic ") {
-                if let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(credentials) {
-                    if let Ok(decoded_str) = String::from_utf8(decoded) {
-                        let parts: Vec<&str> = decoded_str.splitn(2, ':').collect();
-                        parts.len() == 2 && parts[0] == "admin" && parts[1] == admin_token
-                    } else {
-                        false
-                    }
-                } else {
-                    false
-                }
-            } else {
-                false
-            }
-        } else {
-            false
-        }
-    } else {
-        false
-    };
-
-    if !is_authorized {
+    if !verify_admin_auth(&req, state.admin_token.as_deref()) {
         return HttpResponse::Unauthorized()
             .append_header((header::WWW_AUTHENTICATE, "Basic realm=\"Admin Dashboard\""))
-            .body("Unauthorized");
+            .body("Unauthorised");
     }
 
     let total_requests = state.metrics.requests_total.load(Ordering::Relaxed);
     let verify_requests = state.metrics.verify_requests_total.load(Ordering::Relaxed);
     let verify_success = state.metrics.verify_success_total.load(Ordering::Relaxed);
     let verify_failed = state.metrics.verify_failed_total.load(Ordering::Relaxed);
+    let step_up_count = state.metrics.risk_step_up_total.load(Ordering::Relaxed);
     let rate_limited = state.metrics.rate_limited_total.load(Ordering::Relaxed);
+    let shadow_evals = state.metrics.shadow_evaluations_total.load(Ordering::Relaxed);
+    let shadow_agreements = state.metrics.shadow_agreements_total.load(Ordering::Relaxed);
+    let shadow_agreement_pct = if shadow_evals > 0 {
+        format!("{:.1}%", (shadow_agreements as f64 / shadow_evals as f64) * 100.0)
+    } else {
+        "N/A".to_string()
+    };
 
     let uptime_secs = state.start_time.elapsed().as_secs();
+    let active_kid = state.key_ring.primary_kid().to_string();
+    let store_backend = state.store.backend_name();
+    let (p50_ms, p95_ms, p99_ms) = state.metrics.verify_latency.quantiles_ms();
 
-    let records = read_recent_threat_intel_records(&state, 100).unwrap_or_default();
+    let state_for_io = state.clone();
+    let records = web::block(move || read_recent_threat_intel_records(&state_for_io, 100))
+        .await
+        .ok()
+        .and_then(|r| r.ok())
+        .unwrap_or_default();
 
-    // Group records by score bucket for the chart
-    let mut score_buckets = vec![0; 10]; // 0.0-0.1, 0.1-0.2, etc.
+    let mut score_buckets = [0u64; 10];
     for record in &records {
-        let bucket = (record.score * 10.0).floor() as usize;
-        let bucket = bucket.min(9);
-        score_buckets[bucket] += 1;
+        let bucket = (record.score.clamp(0.0, 0.999) * 10.0).floor() as usize;
+        score_buckets[bucket.min(9)] += 1;
     }
 
-    // Escape standard HTML injection sequences to prevent context breakage
     let records_json = serde_json::to_string(&records)
         .unwrap_or_else(|_| "[]".to_string())
-        .replace("<", "\\u003c")
-        .replace(">", "\\u003e")
-        .replace("&", "\\u0026");
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('&', "\\u0026");
     let chart_data = serde_json::to_string(&score_buckets).unwrap_or_else(|_| "[]".to_string());
 
+    // Self-contained sovereign HTML with zero external CDN dependencies.
     let html = format!(
-        r#"
-<!DOCTYPE html>
-<html lang="en">
+        r#"<!DOCTYPE html>
+<html lang="en-ZA">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OpenSentinel Admin Dashboard</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
-        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #050505; color: #fff; margin: 0; padding: 20px; }}
-        h1 {{ color: #00f3ff; text-align: center; margin-bottom: 30px; }}
-        .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px; }}
-        .card {{ background: #111; padding: 20px; border-radius: 8px; border: 1px solid #333; text-align: center; }}
-        .card h3 {{ margin: 0 0 10px 0; color: #888; font-size: 0.9em; text-transform: uppercase; }}
-        .card .value {{ font-size: 2em; font-weight: bold; color: #bd00ff; }}
-        .chart-container {{ background: #111; padding: 20px; border-radius: 8px; border: 1px solid #333; margin-bottom: 30px; }}
-        table {{ width: 100%; border-collapse: collapse; background: #111; border-radius: 8px; overflow: hidden; }}
-        th, td {{ padding: 12px 15px; text-align: left; border-bottom: 1px solid #222; }}
-        th {{ background: #1a1a1a; color: #00f3ff; }}
-        tr:last-child td {{ border-bottom: none; }}
-        .bot-score {{ color: #ff4444; }}
-        .human-score {{ color: #00C851; }}
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #07090d; color: #f3f4f6; margin: 0; padding: 24px; }}
+        h1 {{ color: #00f3ff; text-align: center; margin-bottom: 8px; }}
+        .meta {{ text-align: center; color: #9ca3af; font-size: 0.9rem; margin-bottom: 24px; }}
+        .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }}
+        .card {{ background: #11151d; padding: 18px; border-radius: 8px; border: 1px solid #263042; text-align: center; }}
+        .card h3 {{ margin: 0 0 8px 0; color: #9ca3af; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; }}
+        .card .value {{ font-size: 1.75rem; font-weight: 700; color: #00f3ff; }}
+        .panel {{ background: #11151d; padding: 20px; border-radius: 8px; border: 1px solid #263042; margin-bottom: 24px; }}
+        .bars {{ display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px; align-items: end; height: 150px; padding-top: 12px; }}
+        .bar-col {{ display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }}
+        .bar-fill {{ width: 100%; background: linear-gradient(180deg, #00f3ff, #bd00ff); border-radius: 4px 4px 0 0; min-height: 2px; }}
+        .bar-label {{ font-size: 0.7rem; color: #9ca3af; margin-top: 6px; }}
+        .bar-count {{ font-size: 0.72rem; color: #e5e7eb; margin-bottom: 4px; }}
+        table {{ width: 100%; border-collapse: collapse; }}
+        th, td {{ padding: 10px 14px; text-align: left; border-bottom: 1px solid #1f2937; font-size: 0.9rem; }}
+        th {{ background: #161c26; color: #00f3ff; }}
+        .bot-score {{ color: #ff5f56; font-weight: 600; }}
+        .human-score {{ color: #27c93f; font-weight: 600; }}
     </style>
 </head>
 <body>
     <h1>OpenSentinel Telemetry Dashboard</h1>
+    <div class="meta">Signing Key ID: <code>{active_kid}</code> &middot; State Store: <code>{store_backend}</code> &middot; Latency p50/p95/p99: <code>{p50_ms:.1}ms / {p95_ms:.1}ms / {p99_ms:.1}ms</code> &middot; Shadow Agreement: <code>{shadow_agreement_pct}</code></div>
 
     <div class="grid">
-        <div class="card">
-            <h3>Uptime</h3>
-            <div class="value">{uptime}s</div>
-        </div>
-        <div class="card">
-            <h3>Total Requests</h3>
-            <div class="value">{total_requests}</div>
-        </div>
-        <div class="card">
-            <h3>Verifications</h3>
-            <div class="value">{verify_requests}</div>
-        </div>
-        <div class="card">
-            <h3>Humans (Passed)</h3>
-            <div class="value" style="color: #00C851;">{verify_success}</div>
-        </div>
-        <div class="card">
-            <h3>Bots (Failed)</h3>
-            <div class="value" style="color: #ff4444;">{verify_failed}</div>
-        </div>
-        <div class="card">
-            <h3>Rate Limited</h3>
-            <div class="value" style="color: #ffbb33;">{rate_limited}</div>
-        </div>
+        <div class="card"><h3>Uptime</h3><div class="value">{uptime}s</div></div>
+        <div class="card"><h3>Total Requests</h3><div class="value">{total_requests}</div></div>
+        <div class="card"><h3>Verifications</h3><div class="value">{verify_requests}</div></div>
+        <div class="card"><h3>Humans (Passed)</h3><div class="value" style="color:#27c93f;">{verify_success}</div></div>
+        <div class="card"><h3>Step-Up / Fallback</h3><div class="value" style="color:#ffbd2e;">{step_up_count}</div></div>
+        <div class="card"><h3>Bots (Blocked)</h3><div class="value" style="color:#ff5f56;">{verify_failed}</div></div>
+        <div class="card"><h3>Rate Limited</h3><div class="value" style="color:#f59e0b;">{rate_limited}</div></div>
     </div>
 
-    <div class="chart-container">
-        <canvas id="scoreChart" height="80"></canvas>
+    <div class="panel">
+        <h2 style="margin-top:0;color:#00f3ff;font-size:1.1rem;">Federated Threat Score Distribution (0.0 = Bot, 1.0 = Human)</h2>
+        <div id="scoreBars" class="bars"></div>
     </div>
 
-    <div style="background: #111; padding: 20px; border-radius: 8px; border: 1px solid #333;">
-        <h2 style="margin-top: 0; color: #00f3ff;">Recent Threat Intelligence (Last 100)</h2>
-        <div style="overflow-x: auto;">
+    <div class="panel">
+        <h2 style="margin-top:0;color:#00f3ff;font-size:1.1rem;">Recent Threat Intelligence (Last 100)</h2>
+        <div style="overflow-x:auto;">
             <table>
                 <thead>
-                    <tr>
-                        <th>Time</th>
-                        <th>Source Node</th>
-                        <th>Signature (Nonce)</th>
-                        <th>Bot Score</th>
-                    </tr>
+                    <tr><th>Time (UTC)</th><th>Source Node</th><th>Cluster Signature</th><th>Score</th></tr>
                 </thead>
-                <tbody id="intelTable">
-                </tbody>
+                <tbody id="intelTable"></tbody>
             </table>
         </div>
     </div>
@@ -150,40 +118,33 @@ pub async fn dashboard(req: HttpRequest, state: web::Data<AppState>) -> impl Res
     <script>
         const chartData = {chart_data};
         const records = {records_json};
-
-        // Render Chart
-        const ctx = document.getElementById('scoreChart').getContext('2d');
-        new Chart(ctx, {{
-            type: 'bar',
-            data: {{
-                labels: ['0.0-0.1', '0.1-0.2', '0.2-0.3', '0.3-0.4', '0.4-0.5', '0.5-0.6', '0.6-0.7', '0.7-0.8', '0.8-0.9', '0.9-1.0'],
-                datasets: [{{
-                    label: 'Verification Scores (Closer to 1 = Bot)',
-                    data: chartData,
-                    backgroundColor: 'rgba(189, 0, 255, 0.5)',
-                    borderColor: 'rgba(189, 0, 255, 1)',
-                    borderWidth: 1
-                }}]
-            }},
-            options: {{
-                responsive: true,
-                scales: {{
-                    y: {{ beginAtZero: true, grid: {{ color: '#333' }} }},
-                    x: {{ grid: {{ color: '#333' }} }}
-                }},
-                plugins: {{
-                    legend: {{ labels: {{ color: '#fff' }} }}
-                }}
-            }}
+        const labels = ['0.0-0.1','0.1-0.2','0.2-0.3','0.3-0.4','0.4-0.5','0.5-0.6','0.6-0.7','0.7-0.8','0.8-0.9','0.9-1.0'];
+        const maxVal = Math.max(1, ...chartData);
+        const barsEl = document.getElementById('scoreBars');
+        chartData.forEach((count, i) => {{
+            const col = document.createElement('div');
+            col.className = 'bar-col';
+            const cnt = document.createElement('div');
+            cnt.className = 'bar-count';
+            cnt.textContent = String(count);
+            const fill = document.createElement('div');
+            fill.className = 'bar-fill';
+            fill.style.height = Math.max(2, Math.round((count / maxVal) * 105)) + 'px';
+            const lbl = document.createElement('div');
+            lbl.className = 'bar-label';
+            lbl.textContent = labels[i];
+            col.appendChild(cnt);
+            col.appendChild(fill);
+            col.appendChild(lbl);
+            barsEl.appendChild(col);
         }});
 
-        // Render Table
         const tbody = document.getElementById('intelTable');
         records.forEach(r => {{
             const tr = document.createElement('tr');
-
             const tdDate = document.createElement('td');
-            tdDate.textContent = new Date(r.timestamp * 1000).toLocaleString();
+            const tsMs = r.timestamp > 1e12 ? r.timestamp : r.timestamp * 1000;
+            tdDate.textContent = new Date(tsMs).toISOString();
             tr.appendChild(tdDate);
 
             const tdNode = document.createElement('td');
@@ -192,35 +153,39 @@ pub async fn dashboard(req: HttpRequest, state: web::Data<AppState>) -> impl Res
 
             const tdSig = document.createElement('td');
             tdSig.style.fontFamily = 'monospace';
-            tdSig.style.fontSize = '0.9em';
-            tdSig.style.color = '#888';
+            tdSig.style.color = '#9ca3af';
             tdSig.textContent = r.anonymized_signature.substring(0, 16) + '...';
             tr.appendChild(tdSig);
 
             const tdScore = document.createElement('td');
-            tdScore.className = r.score > 0.5 ? 'bot-score' : 'human-score';
-            const bScore = document.createElement('b');
-            bScore.textContent = r.score.toFixed(2);
-            tdScore.appendChild(bScore);
+            tdScore.className = r.score < 0.7 ? 'bot-score' : 'human-score';
+            tdScore.textContent = r.score.toFixed(2);
             tr.appendChild(tdScore);
 
             tbody.appendChild(tr);
         }});
     </script>
 </body>
-</html>
-        "#,
+</html>"#,
+        active_kid = active_kid,
+        store_backend = store_backend,
+        p50_ms = p50_ms,
+        p95_ms = p95_ms,
+        p99_ms = p99_ms,
+        shadow_agreement_pct = shadow_agreement_pct,
         uptime = uptime_secs,
         total_requests = total_requests,
         verify_requests = verify_requests,
         verify_success = verify_success,
+        step_up_count = step_up_count,
         verify_failed = verify_failed,
         rate_limited = rate_limited,
         chart_data = chart_data,
-        records_json = records_json
+        records_json = records_json,
     );
 
     HttpResponse::Ok()
         .content_type("text/html; charset=utf-8")
+        .insert_header(("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"))
         .body(html)
 }

@@ -1,92 +1,53 @@
-# OpenSentinel (1.1.2 Stable Production Release)
+# OpenSentinel (1.2.0 Production Release)
 
 ![Security & CI Audit](https://github.com/Azanian-Eagle/OpenSentinel/actions/workflows/ci-audit.yml/badge.svg)
 [![Crates.io](https://img.shields.io/crates/v/opensentinel-server.svg)](https://crates.io/crates/opensentinel-server)
 [![npm react](https://img.shields.io/npm/v/@azanian-eagle/opensentinel-react.svg?label=npm%20react)](https://www.npmjs.com/package/@azanian-eagle/opensentinel-react)
 [![npm client](https://img.shields.io/npm/v/@azanian-eagle/opensentinel-client.svg?label=npm%20client)](https://www.npmjs.com/package/@azanian-eagle/opensentinel-client)
-[![PyPi SDK](https://img.shields.io/pypi/v/azanian-eagle-opensentinel.svg?label=PyPi%20SDK)](https://pypi.org/project/azanian-eagle-opensentinel/)
-[![Socket Badge](https://badge.socket.dev/npm/package/@azanian-eagle/opensentinel-client/1.1.2)](https://badge.socket.dev/npm/package/@azanian-eagle/opensentinel-client/1.1.2)
-[![Socket Badge](https://badge.socket.dev/npm/package/@azanian-eagle/opensentinel-react/1.1.2)](https://badge.socket.dev/npm/package/@azanian-eagle/opensentinel-react/1.1.2)
+[![PyPI SDK](https://img.shields.io/pypi/v/azanian-eagle-opensentinel.svg?label=PyPI%20SDK)](https://pypi.org/project/azanian-eagle-opensentinel/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](http://makeapullrequest.com)
 [![Licence: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
+**An [Azanian Eagle](https://azanianeagle.co.za) Project** · **Live Service & Docs:** [opensentinel.azanianeagle.co.za](https://opensentinel.azanianeagle.co.za/)
 
-**An [Azanian Eagle](https://Azanian-Eagle.github.io/) Project**
-
-OpenSentinel is a free, radically open-source, and entirely non-invasive CAPTCHA replacement specifically engineered to revolutionise the cybersecurity market. Built with an absolute commitment to digital sovereignty, it prioritises user privacy, universal accessibility, and uncompromising security without ever degrading the user experience or collecting personally identifiable information.
+OpenSentinel is a free, radically open-source, and non-invasive CAPTCHA replacement engineered in South Africa to protect the open web. Built with an unwavering commitment to digital sovereignty, it prioritises user privacy, universal accessibility, and uncompromising security without forcing visitors to solve visual puzzles or surrendering personally identifiable information (PII).
 
 ## Quickstart
 
-Get your secure backend and testing environment operational in seconds.
+Launch the hardened backend service together with a Valkey shared state store in seconds:
 
 ```bash
-# Clone the repository to your local machine
 git clone https://github.com/Azanian-Eagle/OpenSentinel.git
 cd OpenSentinel
 
-# Start the self-hosted service with Docker Compose
 cp .env.example .env
+# Populate PAYLOAD_SECRET_KEY (64-character hex string) and ADMIN_TOKEN in .env
 docker compose up --build
 ```
 
-The server binds to `http://localhost:8080`. Visit that URL to interact with the client interface and confirm service health.
-
-### Production Release (1.1.2 - 2026-11-10)
-
-For production deployments, install prebuilt binaries or pull the official release image from GitHub Container Registry:
-
-#### Install Prebuilt Binaries via Shell Script
-```bash
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Azanian-Eagle/OpenSentinel/releases/download/1.1.2/opensentinel-server-installer.sh | sh
-```
-
-#### Install Prebuilt Binaries via Homebrew
-```bash
-brew install opensentinel-server
-```
-
-#### Pull Tagged Docker Image
-```bash
-docker pull ghcr.io/azanian-eagle/opensentinel:v1.1.2
-```
-
-#### Official Prebuilt Binary Assets
-- **ARM64 Linux:** `opensentinel-server-aarch64-unknown-linux-gnu.tar.xz`
-- **x64 Linux:** `opensentinel-server-x86_64-unknown-linux-gnu.tar.xz`
-- **Apple Silicon macOS:** `opensentinel-server-aarch64-apple-darwin.tar.xz`
-- **Intel macOS:** `opensentinel-server-x86_64-apple-darwin.tar.xz`
-- **x64 Windows:** `opensentinel-server-x86_64-pc-windows-msvc.zip`
-
-The release package includes the pre-compiled backend binary, the ONNX machine learning model, client assets, and default configurations.
-Threat intelligence logs are automatically rotated once they reach the configured `THREAT_INTEL_MAX_BYTES` limit.
+The server binds to `http://localhost:8080`. Visit `https://opensentinel.azanianeagle.co.za/` for full guides and the interactive demonstration.
 
 ## Philosophy & Digital Sovereignty
 
-Traditional CAPTCHA systems force users to solve visual puzzles, effectively conducting unpaid labour to train third-party artificial intelligence models. Legacy solutions rely on invasive tracking cookies, browser fingerprinting, and device profiling that breach fundamental digital privacy.
+Traditional CAPTCHA systems compel visitors to solve visual puzzles—effectively extracting unpaid labour to train third-party commercial AI models—while deploying invasive cookies and cross-site browser fingerprinting.
 
-OpenSentinel fundamentally alters this paradigm: **we categorically do not train any third-party AI models or harvest user profiles.** Our self-hostable, radically transparent infrastructure respects user dignity. By analysing the natural, mathematical variance of human interaction (such as mouse movement curvature and keystroke flight dynamics) rather than demanding active puzzle solving, we protect web applications while guaranteeing compliance with global privacy regulations (including POPIA, GDPR, and CCPA).
+OpenSentinel turns this model on its head: **we never train external AI models, log raw IP addresses, or profile individuals across sites.** By analysing the natural mathematical variance of human interaction across desktop, mobile touch, and assistive keyboard modalities locally on your own infrastructure, OpenSentinel safeguards web services whilst guaranteeing strict compliance with **POPIA**, **GDPR**, and **CCPA**.
 
-## Core Features & Technical Architecture
+## Core Capabilities & Technical Architecture
 
-- **Non-Invasive Verification Array:** Dynamic client-side telemetry measuring cursor trajectory linearity, velocity variance, and keystroke timing, completely eliminating intrusive image challenges.
-- **Local AI ONNX Inference:** Local execution of Random Forest machine learning models (powered by `ort` and `ndarray`), calculating bot probabilities entirely on your sovereign server without sending telemetry to external clouds.
-- **Client AES-256-GCM & HPKE Ephemeral Encryption:** High-resolution sensor payloads are dynamically encrypted on the client side using AES-GCM, SHA-256 Proof-of-Work nonces, and short-lived challenge tokens (`GET /challenge`).
-- **Ed25519 Signed Tokens & JWKS Verification:** Every successful verification yields an Ed25519-signed JWT token that backend rely parties can verify offline via `/.well-known/jwks.json`.
-- **Drop-in Turnstile / reCAPTCHA / hCaptcha Migration:** Standard `POST /compat/siteverify` endpoint allowing immediate 1:1 migration for existing web backends.
-- **IETF Privacy Pass Protocol Headers:** Evaluated requests attach `WWW-Authenticate: PrivateToken` and `Private-Token` headers for standard token redemption.
-- **Cryptographic Proof-of-Work (PoW):** Optional client-side PoW computation deters automated script attacks and high-volume DDoS attempts by raising the computational cost for bots.
-- **Federated Threat Intelligence Network:** Peer-to-peer threat signature sharing across instances using Ed25519 cryptographic signatures and dynamic peer discovery (`FEDERATION_DISCOVERY_URL`).
-- **Live Observability & Analytics:** An authenticated real-time dashboard at `/api/dashboard` paired with Prometheus-compatible metrics at `/metrics`, `/healthz`, and `/readyz`.
-- **First-Party SDK Ecosystem:** Ready-to-use SDKs with framework middleware helpers for React (`@azanian-eagle/opensentinel-react`), Python FastAPI/Flask (`azanian-eagle-opensentinel`), and UMD Vanilla JS (`@azanian-eagle/opensentinel-client`).
-- **Cloud-Native Deployment:** First-class support for Kubernetes via raw manifests (`k8s/`) and a production-grade Helm Chart (`k8s/helm/opensentinel`).
+- **Multi-Modal Behavioural Telemetry:** Captures cursor curvature, velocity and acceleration variance, touch and scroll dynamics, keystroke flight and dwell timings, time-to-first-interaction, and privacy-preserving automation cues (`Event.isTrusted`, `navigator.webdriver`) without storing typed text or device fingerprints.
+- **Pooled Local ONNX Inference with Calibrated Probabilities:** Runs a concurrent pool of local ONNX Runtime sessions (`ort`) outputting calibrated human probabilities (`0.0` to `1.0`), supporting **zero-downtime model hot-reloading** (`POST /api/admin/reload-model`) and **shadow/canary model evaluation** (`OPEN_SENTINEL_SHADOW_MODEL_PATH`).
+- **Adaptive Risk-Based Step-Up & Accessible Fallback:** Evaluates traffic into four risk tiers (`allow`, `step_up_pow`, `challenge_fallback`, `block`). Mobile, autofill, and screen-reader users receive a WCAG 2.1 AA keyboard-accessible confirmation path instead of visual puzzles.
+- **Off-Thread Web Worker Proof-of-Work (PoW):** Solves server-bound SHA-256 PoW challenges inside a Web Worker (with automatic main-thread fallback under strict CSP) using adaptive difficulty that scales automatically during bot surges.
+- **Multi-Tenant Site Keys, Action Binding & One-Time Token Redemption:** Configure per-site `sitekey`/`secret` pairs (`SITE_KEYS_JSON`), enforce hostname and action binding (`login`, `checkout`, `signup`), and guarantee strict single-use token verification (`timeout-or-duplicate`) on `POST /compat/siteverify` with RFC 3339 `challenge_ts`.
+- **Zero-Downtime Ed25519 Key Rotation & JWKS:** Exposes active and grace-period Ed25519 signing keys with deterministic `kid`s at `/.well-known/jwks.json` (`Cache-Control: public, max-age=300`) alongside an RFC 9578 Privacy Pass issuer directory at `/.well-known/private-token-issuer-directory`.
+- **Multi-Replica High Availability (Redis / Valkey):** Stateless HMAC-signed challenges paired with a Redis/Valkey shared state store (`REDIS_URL`) eliminate multi-pod split-brain across Kubernetes replicas, with automatic bounded in-memory failover.
+- **Hardened P2P Federated Threat Intelligence:** Exchanges Ed25519-signed behavioural cluster hashes with trusted peers (protected by SSRF URL validation and hop-count TTL limits) and directly applies federated threat penalties during live risk scoring.
+- **Enterprise Observability & Alerting:** Self-contained sovereign dashboard at `/api/dashboard` (zero external CDN scripts, constant-time auth), authenticated Prometheus exporter at `/metrics` with p50/p95/p99 latency histograms, structured JSON logging with salted IP hashes, and automated bot-surge webhook alerts (`ALERT_WEBHOOK_URL`).
 
-## First-Party SDKs & Client Libraries
-
-OpenSentinel offers official packages across ecosystems:
+## First-Party SDKs & Edge Integrations
 
 ### React SDK (`@azanian-eagle/opensentinel-react`)
-
-[![npm version](https://img.shields.io/npm/v/@azanian-eagle/opensentinel-react.svg)](https://www.npmjs.com/package/@azanian-eagle/opensentinel-react)
 
 ```bash
 npm install @azanian-eagle/opensentinel-react
@@ -94,24 +55,50 @@ npm install @azanian-eagle/opensentinel-react
 
 ```tsx
 import React from 'react';
-import { useOpenSentinel } from '@azanian-eagle/opensentinel-react';
+import { useOpenSentinel, OpenSentinelWidget } from '@azanian-eagle/opensentinel-react';
 
-export const VerificationComponent = () => {
-  const { isVerified, isEvaluating, score, verify } = useOpenSentinel({
-    endpoints: ['https://api.yourdomain.com/verify'],
+export const LoginProtection = () => {
+  const { isVerified, isEvaluating, score, riskTier, token, verify } = useOpenSentinel({
+    endpoints: ['https://api.yourdomain.co.za/verify'],
+    sitekey: 'pk_live_example',
+    action: 'login',
     enablePoW: true,
   });
 
   return (
-    <div>
-      <button onClick={verify} disabled={isEvaluating}>
-        {isEvaluating ? 'Evaluating...' : 'Verify Humanity'}
+    <form>
+      <OpenSentinelWidget
+        endpoint="https://api.yourdomain.co.za/verify"
+        sitekey="pk_live_example"
+        action="login"
+        compatTurnstileField
+      />
+      <button type="button" onClick={() => verify()} disabled={isEvaluating}>
+        {isEvaluating ? 'Analysing...' : 'Verify Humanity'}
       </button>
-
-      {isVerified && <p>Verified Human (Score: {score})</p>}
-    </div>
+      {isVerified && <p>Verified (Score: {score?.toFixed(2)}, Tier: {riskTier})</p>}
+    </form>
   );
 };
+```
+
+### Node.js / Express / Edge SDK (`@azanian-eagle/opensentinel-node`)
+
+```js
+const { OpenSentinelNodeClient } = require('@azanian-eagle/opensentinel-node');
+
+const sentinel = new OpenSentinelNodeClient({
+  endpoints: ['https://api.yourdomain.co.za'],
+  secret: process.env.OPENSENTINEL_SITE_SECRET,
+  timeoutMs: 4000,
+});
+
+// Express middleware (supports live `/compat/siteverify` or offline Ed25519 JWKS mode)
+app.post('/api/login', sentinel.expressMiddleware({
+  mode: 'offline',
+  expectedHostname: 'app.yourdomain.co.za',
+  expectedAction: 'login',
+}), loginHandler);
 ```
 
 ### Python SDK (`azanian-eagle-opensentinel`)
@@ -121,111 +108,104 @@ pip install azanian-eagle-opensentinel
 ```
 
 ```python
-from opensentinel import OpenSentinelClient
+from opensentinel import OpenSentinelClient, OpenSentinelMiddleware
 
-client = OpenSentinelClient(endpoint="https://api.yourdomain.com/verify")
-# Verify client telemetry backend-side or query status
+client = OpenSentinelClient(
+    endpoint=["https://primary.yourdomain.co.za", "https://backup.yourdomain.co.za"],
+    timeout=4.0,
+)
+middleware = OpenSentinelMiddleware(
+    client,
+    secret="sk_live_example",
+    expected_hostname="app.yourdomain.co.za",
+)
 ```
 
-### Vanilla JS / UMD (`@azanian-eagle/opensentinel-client`)
+Includes first-party decorators and dependencies for **Flask**, **FastAPI**, and **Django** with action and hostname binding.
 
-[![npm version](https://img.shields.io/npm/v/@azanian-eagle/opensentinel-client.svg)](https://www.npmjs.com/package/@azanian-eagle/opensentinel-client)
+### Vanilla JS / Drop-In Form Widget (`@azanian-eagle/opensentinel-client`)
 
 ```html
 <script src="/src/sensor.js"></script>
+<form method="POST" action="/api/login">
+  <div id="sentinel-widget"></div>
+  <noscript>Please enable JavaScript to complete human verification.</noscript>
+  <button type="submit">Sign In</button>
+</form>
 <script>
   OpenSentinel.init({
-    endpoints: ['https://api.yourdomain.com/verify'],
+    endpoints: ['https://api.yourdomain.co.za/verify'],
+    sitekey: 'pk_live_example',
+    action: 'login',
     enablePoW: true,
-    onSuccess: function(token) { console.log('Human verified'); },
-    onFailure: function() { console.warn('Bot detected'); }
+    useWebWorker: true
+  });
+  OpenSentinel.renderWidget('#sentinel-widget', {
+    sitekey: 'pk_live_example',
+    action: 'login',
+    compatTurnstileField: true
   });
 </script>
 ```
 
-## Regulatory Compliance & Data Protection
+### Edge Proxy Templates (`k8s/edge/`)
 
-OpenSentinel guarantees complete compliance with global privacy regulations, including South Africa's Protection of Personal Information Act (POPIA), Europe's General Data Protection Regulation (GDPR), and the California Consumer Privacy Act (CCPA).
+Ready-to-deploy templates are included for **NGINX** (`k8s/edge/nginx-auth-request.conf`), **Traefik** (`k8s/edge/traefik-forwardauth.yaml`), and **Cloudflare Workers** (`k8s/edge/cloudflare-worker.js`).
 
-- **Zero Personally Identifiable Information (PII):** No IP logging, browser fingerprinting, or user account tracking.
-- **Strict Data Minimisation:** Evaluates abstract mathematical variance (speed, trajectory, keystroke timing) rather than user identities.
-- **Local Processing:** Machine learning models execute locally on your infrastructure. Telemetry never leaves your controlled network boundary.
-- **No Cross-Site Tracking:** Eliminates cookies and persistent device beacons across sites.
-
-## Configuration & Environment Variables
+## Configuration Reference
 
 | Variable | Description | Default |
 |---|---|---|
 | `PORT` | HTTP server listening port | `8080` |
-| `PAYLOAD_SECRET_KEY` | 64-character hex string (32-byte key) for AES-256-GCM encryption | Required |
-| `ADMIN_TOKEN` | Bearer/Basic Auth token for `/api/dashboard` access | Optional |
-| `FEDERATION_ENABLED` | Enable P2P threat intelligence sharing | `false` |
-| `TRUSTED_PEERS` | Comma-separated peer URLs | `""` |
-| `TRUSTED_PEERS_PUBKEYS` | Comma-separated hex Ed25519 public keys | `""` |
-| `NODE_PRIVATE_KEY` | Hex Ed25519 private key for signing threat intel payloads | Optional |
-| `NODE_URL` | Public URL of this node sent to peers | Optional |
-| `FEDERATION_DISCOVERY_URL` | URL to fetch dynamic peer lists | Optional |
-| `RATE_LIMIT_MAX_REQUESTS` | Max requests per rate limit window per IP | `60` |
-| `RATE_LIMIT_WINDOW_SECONDS` | Rate limit window in seconds | `60` |
-| `OPEN_SENTINEL_MODEL_PATH` | Path to `model.onnx` file | `model.onnx` |
-| `OPEN_SENTINEL_CLIENT_DIR` | Path to client static asset directory | `../client` |
-| `OPEN_SENTINEL_DATA_DIR` | Data storage directory for threat logs | `data` |
-| `ALLOWED_ORIGINS` | Comma-separated allowed CORS origins | `http://localhost:8080,http://127.0.0.1:8080` |
-
-## Deployment & Infrastructure Manual
-
-### Option 1: Docker Compose
-
-```bash
-cp .env.example .env
-# Edit PAYLOAD_SECRET_KEY in .env
-docker compose up -d
-```
-
-### Option 2: Kubernetes & Helm Chart
-
-Deploy with raw manifests:
-
-```bash
-kubectl apply -f k8s/deployment.yaml
-kubectl apply -f k8s/service.yaml
-```
-
-Or deploy via Helm:
-
-```bash
-helm install opensentinel k8s/helm/opensentinel \
-  --set env.payloadSecretKey="0102030405060708090a0b4c0d0e0f101112131415161718191a1b1c1d1e1f20"
-```
-
-The Helm chart includes production features such as Horizontal Pod Autoscaler (HPA), Prometheus ServiceMonitor, and HashiCorp/AWS ExternalSecrets support.
+| `PAYLOAD_SECRET_KEY` | 64-character hex string (32-byte key) for challenge MACs and per-challenge session key derivation | **Required** |
+| `REDIS_URL` | Redis or Valkey URI (`redis://valkey:6379`) for multi-replica shared state | In-memory (bounded) |
+| `ADMIN_TOKEN` | Constant-time Bearer/Basic Auth token for `/api/dashboard`, `/api/admin/*`, and federation operator APIs | Optional |
+| `METRICS_TOKEN` | Dedicated Bearer token for Prometheus `/metrics` scraping (falls back to `ADMIN_TOKEN`) | Optional |
+| `SITE_KEYS_JSON` | JSON array of multi-tenant `{sitekey, secret, hostnames, actions}` entries | Open mode |
+| `TRUSTED_PROXIES` | Comma-separated CIDR ranges (e.g., `10.0.0.0/8,172.16.0.0/12`) permitted to supply forwarded client IP headers | `""` (peer IP only) |
+| `NODE_PRIVATE_KEY` | Hex Ed25519 private key for active JWT and federation signing | Derived (domain-separated) |
+| `NODE_PREVIOUS_KEYS` | Comma-separated previous Ed25519 keys retained in JWKS during zero-downtime key rotation | `""` |
+| `POW_DIFFICULTY` | Base SHA-256 leading-zero hex difficulty (scales automatically under attack) | `3` |
+| `OPEN_SENTINEL_MODEL_PATH` | Path to primary `model.onnx` file | `model.onnx` |
+| `OPEN_SENTINEL_SHADOW_MODEL_PATH` | Optional candidate ONNX model evaluated in shadow/canary mode | None |
+| `OPEN_SENTINEL_ML_POOL_SIZE` | Concurrent ONNX Runtime session pool size | `4` |
+| `ALERT_WEBHOOK_URL` | Outbound HTTPS webhook notified during sustained bot surges | Optional |
+| `ALERT_BOT_SURGE_THRESHOLD` | Failed verification threshold triggering webhook alerts | `100` |
+| `FEDERATION_ENABLED` | Enable Ed25519-signed P2P threat intelligence sharing | `false` |
+| `TRUSTED_PEERS` | Comma-separated peer URLs (validated against SSRF) | `""` |
+| `TRUSTED_PEERS_PUBKEYS` | Matching comma-separated hex Ed25519 public keys | `""` |
+| `RATE_LIMIT_MAX_REQUESTS` | Maximum requests per IP per window | `60` |
+| `RATE_LIMIT_WINDOW_SECONDS` | Rate limit window duration in seconds | `60` |
+| `ALLOWED_ORIGINS` | Comma-separated permitted CORS origins | `http://localhost:8080,http://127.0.0.1:8080` |
 
 ## Testing & Verification
 
-Run the full Rust test suite:
-
 ```bash
-cd server
-cargo test --workspace
-```
+# Client sensor, Web Worker PoW, and widget tests
+npm test
 
-Run Python integration tests:
+# Node.js / Edge SDK offline JWKS, key rotation, and middleware tests
+npm --prefix sdk/node test
 
-```bash
-pip install playwright cryptography
-playwright install
-python3 tests/integration_tests.py
-python3 tests/fail_safes_test.py
+# React SDK hook & widget tests
+npm --prefix sdk/react/opensentinel-react test
+
+# Python SDK client, failover, timeout, and middleware tests
+python3 sdk/python/test_python_sdk.py
+
+# Cross-cutting accuracy, security, and reliability verification suite
+node --test tests/accuracy_security_reliability_suite.mjs
+
+# Rust backend unit & integration tests (requires Rust toolchain)
+cd server && cargo test --workspace
 ```
 
 ## Governance & Community
 
-OpenSentinel is an open-source project licensed under the MIT Licence. Contributions, audits, and security reports are actively welcomed.
-
-- **Contributing:** See `CONTRIBUTING.md` for guidelines.
+- **Contributing:** See `CONTRIBUTING.md`.
 - **Code of Conduct:** See `CODE_OF_CONDUCT.md`.
-- **Security Policy:** Report security issues according to `SECURITY.md`.
+- **Security Policy:** Report vulnerabilities privately according to `SECURITY.md` (`hello@azanianeagle.co.za`).
 
 ## Licence
 
-MIT
+MIT — Engineered with pride in South Africa by [Azanian Eagle](https://azanianeagle.co.za).

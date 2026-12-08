@@ -1,0 +1,15 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: opensentinel-forwardauth
+  namespace: default
+spec:
+  forwardAuth:
+    address: http://opensentinel-service.default.svc.cluster.local:8080/compat/siteverify
+    trustForwardHeader: true
+    authRequestHeaders:
+      - X-OpenSentinel-Token
+      - Private-Token
+      - Origin
+    authResponseHeaders:
+      - Private-Token

@@ -33,3 +33,4 @@ jobs:
         with:
           folder: dist
           branch: gh-pages
+          cname: opensentinel.azanianeagle.co.za

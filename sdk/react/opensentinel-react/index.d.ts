@@ -1,20 +1,51 @@
+import React from 'react';
+
+export type RiskTier = 'allow' | 'step_up_pow' | 'challenge_fallback' | 'block';
+
+export interface OpenSentinelResult {
+    passed: boolean;
+    score: number;
+    risk_tier?: RiskTier;
+    recommended_difficulty?: number;
+    token?: string;
+    action?: string;
+    message?: string;
+    error?: string;
+}
+
 export interface OpenSentinelConfig {
     endpoint?: string;
     endpoints?: string[];
+    sitekey?: string;
+    action?: string;
     enablePoW?: boolean;
-    onSuccess?: (token: string) => void;
-    onFailure?: (error: string) => void;
+    useWebWorker?: boolean;
+    powDifficulty?: number;
+    requestTimeoutMs?: number;
+    onSuccess?: (token: string, result?: OpenSentinelResult) => void;
+    onFailure?: (error: string, result?: OpenSentinelResult) => void;
+    onStepUp?: (result: OpenSentinelResult) => void;
     scriptUrl?: string;
 }
-declare global {
-    interface Window {
-        OpenSentinel?: {
-            init: (config: Omit<OpenSentinelConfig, 'scriptUrl'>) => void;
-            verify: () => Promise<void>;
-        };
-    }
+
+export interface OpenSentinelHookReturn {
+    isVerified: boolean;
+    isEvaluating: boolean;
+    score: number | null;
+    riskTier: RiskTier | null;
+    token: string | null;
+    error: string | null;
+    verify: (overrides?: { action?: string; sitekey?: string; accessibleConfirmed?: boolean }) => Promise<OpenSentinelResult | null>;
+    reset: () => void;
 }
-export declare function useOpenSentinel(config: OpenSentinelConfig): {
-    verify: () => Promise<void>;
-};
-//# sourceMappingURL=index.d.ts.map
+
+export interface OpenSentinelWidgetProps extends OpenSentinelConfig {
+    responseFieldName?: string;
+    compatTurnstileField?: boolean;
+    confirmLabel?: string;
+    className?: string;
+}
+
+export declare function resolveSensorScriptUrl(config: OpenSentinelConfig): string;
+export declare function useOpenSentinel(config: OpenSentinelConfig): OpenSentinelHookReturn;
+export declare function OpenSentinelWidget(props: OpenSentinelWidgetProps): React.ReactElement;

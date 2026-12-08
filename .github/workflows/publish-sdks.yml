@@ -1,4 +1,4 @@
-name: Publish SDKs & Registries (v1.1.2 Synchronized Release)
+name: Publish SDKs & Registries (v1.2.0 Synchronised Release)
 
 on:
   push:
@@ -33,8 +33,8 @@ jobs:
           if [[ "$TAG_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
             echo "Syncing package versions to $TAG_VERSION"
             npm version "$TAG_VERSION" --no-git-tag-version --allow-same-version
-            cd sdk/react/opensentinel-react
-            npm version "$TAG_VERSION" --no-git-tag-version --allow-same-version
+            (cd sdk/react/opensentinel-react && npm version "$TAG_VERSION" --no-git-tag-version --allow-same-version)
+            (cd sdk/node && npm version "$TAG_VERSION" --no-git-tag-version --allow-same-version)
           fi
 
       - name: Install and Build React SDK
@@ -42,6 +42,7 @@ jobs:
           cd sdk/react/opensentinel-react
           npm ci
           npm run build
+          npm test
 
       - name: Publish React SDK
         run: |
@@ -50,9 +51,18 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
+      - name: Test and Publish Node.js / Edge SDK
+        run: |
+          cd sdk/node
+          npm test
+          npm publish --access public --provenance || echo "::warning::Node SDK npm publish failed."
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
       - name: Install and Build Root NPM package
         run: |
           npm ci
+          npm test
           npm run build
 
       - name: Publish Root NPM package
@@ -163,6 +173,7 @@ jobs:
           if [[ "$TAG_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
             echo "Syncing Helm chart version to $TAG_VERSION"
             sed -i "s/^version: .*/version: $TAG_VERSION/" k8s/helm/opensentinel/Chart.yaml
+            sed -i "s/^appVersion: .*/appVersion: \"$TAG_VERSION\"/" k8s/helm/opensentinel/Chart.yaml
           fi
 
       - name: Package Helm chart

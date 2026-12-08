@@ -1,0 +1,37 @@
+{
+  "name": "@azanian-eagle/opensentinel-node",
+  "version": "1.2.0",
+  "description": "Self-Hosted Invisible CAPTCHA Replacement & Offline JWKS / Siteverify SDK for Node.js, Express, Fastify, Next.js, and Edge Runtimes by Azanian Eagle. Visit https://opensentinel.azanianeagle.co.za/ to explore the service.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node --test test/index.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Azanian-Eagle/OpenSentinel.git"
+  },
+  "keywords": [
+    "opensentinel",
+    "captcha-alternative",
+    "bot-detection",
+    "jwks",
+    "ed25519",
+    "express",
+    "cloudflare-workers",
+    "privacy",
+    "popia",
+    "gdpr",
+    "azanian-eagle",
+    "south-africa"
+  ],
+  "author": "Azanian Eagle <hello@azanianeagle.co.za> (https://azanianeagle.co.za)",
+  "license": "MIT",
+  "homepage": "https://opensentinel.azanianeagle.co.za/",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

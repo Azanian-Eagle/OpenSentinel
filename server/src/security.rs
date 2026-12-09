@@ -33,9 +33,9 @@ pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
 
     let mut ipad = [0x36u8; BLOCK_SIZE];
     let mut opad = [0x5cu8; BLOCK_SIZE];
-    for i in 0..BLOCK_SIZE {
-        ipad[i] ^= key_block[i];
-        opad[i] ^= key_block[i];
+    for ((ip, op), &kb) in ipad.iter_mut().zip(opad.iter_mut()).zip(&key_block) {
+        *ip ^= kb;
+        *op ^= kb;
     }
 
     let mut inner = Sha256::new();
@@ -53,6 +53,7 @@ pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
     out
 }
 
+#[allow(dead_code)]
 pub fn hmac_sha256_hex(key: &[u8], message: &[u8]) -> String {
     hex::encode(hmac_sha256(key, message))
 }
@@ -435,17 +436,15 @@ impl KeyRing {
             });
 
         let mut previous = Vec::new();
-        if let Ok(prev_env) = env::var("NODE_PREVIOUS_KEYS")
-            .or_else(|_| env::var("NODE_PREVIOUS_PRIVATE_KEYS"))
+        if let Ok(prev_env) =
+            env::var("NODE_PREVIOUS_KEYS").or_else(|_| env::var("NODE_PREVIOUS_PRIVATE_KEYS"))
         {
             for item in prev_env.split(',') {
                 let trimmed = item.trim();
                 if let Some(sk) = parse_ed25519_key(trimmed) {
                     previous.push(sk.verifying_key());
-                } else if let Ok(bytes) = hex::decode(trimmed) {
-                    if let Ok(vk) = VerifyingKey::try_from(bytes.as_slice()) {
-                        previous.push(vk);
-                    }
+                } else if let Some(vk) = parse_verifying_key_hex(trimmed) {
+                    previous.push(vk);
                 }
             }
         }
@@ -498,33 +497,23 @@ impl KeyRing {
             .collect()
     }
 
-    pub fn create_jwt(
-        &self,
-        passed: bool,
-        score: f64,
-        risk_tier: &str,
-        timestamp_ms: i64,
-        jti: &str,
-        hostname: &str,
-        action: Option<&str>,
-        sitekey: Option<&str>,
-    ) -> String {
+    pub fn create_jwt(&self, claims: &JwtClaimsInput<'_>) -> String {
         let header_json = serde_json::json!({
             "alg": "Ed25519",
             "typ": "JWT",
             "kid": self.primary_kid,
         });
-        let iat = timestamp_ms / 1000;
+        let iat = claims.timestamp_ms / 1000;
         let payload_json = serde_json::json!({
             "iss": "opensentinel",
             "sub": "verification",
-            "jti": jti,
-            "passed": passed,
-            "score": score,
-            "risk_tier": risk_tier,
-            "hostname": hostname,
-            "action": action.unwrap_or("default"),
-            "sitekey": sitekey,
+            "jti": claims.jti,
+            "passed": claims.passed,
+            "score": claims.score,
+            "risk_tier": claims.risk_tier,
+            "hostname": claims.hostname,
+            "action": claims.action.unwrap_or("default"),
+            "sitekey": claims.sitekey,
             "iat": iat,
             "exp": iat + 300,
         });
@@ -601,14 +590,29 @@ impl KeyRing {
     }
 }
 
+/// Input claims for minting an Ed25519 verification JWT.
+pub struct JwtClaimsInput<'a> {
+    pub passed: bool,
+    pub score: f64,
+    pub risk_tier: &'a str,
+    pub timestamp_ms: i64,
+    pub jti: &'a str,
+    pub hostname: &'a str,
+    pub action: Option<&'a str>,
+    pub sitekey: Option<&'a str>,
+}
+
 fn parse_ed25519_key(hex_str: &str) -> Option<SigningKey> {
     let bytes = hex::decode(hex_str.trim()).ok()?;
-    if bytes.len() != 32 {
-        return None;
-    }
-    let mut array = [0u8; 32];
-    array.copy_from_slice(&bytes);
+    let array: [u8; 32] = bytes.try_into().ok()?;
     Some(SigningKey::from_bytes(&array))
+}
+
+/// Parses a hex-encoded 32-byte Ed25519 public verifying key.
+pub fn parse_verifying_key_hex(hex_str: &str) -> Option<VerifyingKey> {
+    let bytes = hex::decode(hex_str.trim()).ok()?;
+    let array: [u8; 32] = bytes.try_into().ok()?;
+    VerifyingKey::from_bytes(&array).ok()
 }
 
 pub fn compute_kid(vk: &VerifyingKey) -> String {
@@ -703,7 +707,11 @@ pub fn format_rfc3339_utc(unix_secs: i64) -> String {
 }
 
 /// Builds an RFC 9576 / 9578 compliant Privacy Pass `WWW-Authenticate: PrivateToken` challenge header.
-pub fn build_privacy_pass_header(issuer_name: &str, token_key_bytes: &[u8], context: &[u8]) -> String {
+pub fn build_privacy_pass_header(
+    issuer_name: &str,
+    token_key_bytes: &[u8],
+    context: &[u8],
+) -> String {
     let mut challenge_payload = Vec::with_capacity(2 + issuer_name.len() + context.len());
     // Token Type 0x0002 (Blind RSA / Publicly Verifiable)
     challenge_payload.extend_from_slice(&[0x00, 0x02]);

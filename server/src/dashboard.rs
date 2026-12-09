@@ -30,7 +30,7 @@ pub async fn dashboard(req: HttpRequest, state: web::Data<AppState>) -> impl Res
         "N/A".to_string()
     };
 
-    let uptime_secs = state.start_time.elapsed().as_secs();
+    let uptime = state.start_time.elapsed().as_secs();
     let active_kid = state.key_ring.primary_kid().to_string();
     let store_backend = state.store.backend_name();
     let (p50_ms, p95_ms, p99_ms) = state.metrics.verify_latency.quantiles_ms();
@@ -166,26 +166,14 @@ pub async fn dashboard(req: HttpRequest, state: web::Data<AppState>) -> impl Res
         }});
     </script>
 </body>
-</html>"#,
-        active_kid = active_kid,
-        store_backend = store_backend,
-        p50_ms = p50_ms,
-        p95_ms = p95_ms,
-        p99_ms = p99_ms,
-        shadow_agreement_pct = shadow_agreement_pct,
-        uptime = uptime_secs,
-        total_requests = total_requests,
-        verify_requests = verify_requests,
-        verify_success = verify_success,
-        step_up_count = step_up_count,
-        verify_failed = verify_failed,
-        rate_limited = rate_limited,
-        chart_data = chart_data,
-        records_json = records_json,
+</html>"#
     );
 
     HttpResponse::Ok()
         .content_type("text/html; charset=utf-8")
-        .insert_header(("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"))
+        .insert_header((
+            "Content-Security-Policy",
+            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+        ))
         .body(html)
 }

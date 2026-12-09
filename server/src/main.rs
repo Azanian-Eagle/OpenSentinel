@@ -1,3 +1,5 @@
+#![allow(clippy::collapsible_if)]
+
 #[cfg(not(target_env = "msvc"))]
 extern crate link_cplusplus;
 
@@ -29,8 +31,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::ml::{evaluate_behaviour, BehaviouralFeatures, RiskTier};
 use crate::security::{
     build_privacy_pass_header, derive_domain_key, extract_client_ip, format_rfc3339_utc,
-    hash_client_ip_for_log, mint_challenge_token, validate_outbound_url, verify_admin_auth,
-    verify_challenge_token, ChallengeClaims, KeyRing, SiteRegistry, TrustedProxyList,
+    hash_client_ip_for_log, mint_challenge_token, parse_verifying_key_hex, validate_outbound_url,
+    verify_admin_auth, verify_challenge_token, ChallengeClaims, JwtClaimsInput, KeyRing,
+    SiteRegistry, TrustedProxyList,
 };
 use crate::store::{lock_recover, StateStore};
 
@@ -57,9 +60,9 @@ impl LatencyHistogram {
     pub fn observe(&self, dur: Duration) {
         let secs = dur.as_secs_f64();
         let micros = dur.as_micros().min(u64::MAX as u128) as u64;
-        for (i, &le) in HISTOGRAM_BUCKETS_SECS.iter().enumerate() {
+        for (bucket, &le) in self.buckets.iter().zip(HISTOGRAM_BUCKETS_SECS.iter()) {
             if secs <= le {
-                self.buckets[i].fetch_add(1, Ordering::Relaxed);
+                bucket.fetch_add(1, Ordering::Relaxed);
             }
         }
         self.count.fetch_add(1, Ordering::Relaxed);
@@ -73,8 +76,8 @@ impl LatencyHistogram {
         }
         let estimate = |q: f64| -> f64 {
             let target = ((total as f64) * q).ceil() as u64;
-            for (i, &le) in HISTOGRAM_BUCKETS_SECS.iter().enumerate() {
-                if self.buckets[i].load(Ordering::Relaxed) >= target {
+            for (bucket, &le) in self.buckets.iter().zip(HISTOGRAM_BUCKETS_SECS.iter()) {
+                if bucket.load(Ordering::Relaxed) >= target {
                     return le * 1000.0;
                 }
             }
@@ -85,12 +88,12 @@ impl LatencyHistogram {
 
     pub fn render_prometheus(&self, metric_name: &str) -> String {
         let mut out = format!("# TYPE {} histogram\n", metric_name);
-        for (i, &le) in HISTOGRAM_BUCKETS_SECS.iter().enumerate() {
+        for (bucket, &le) in self.buckets.iter().zip(HISTOGRAM_BUCKETS_SECS.iter()) {
             out.push_str(&format!(
                 "{}_bucket{{le=\"{}\"}} {}\n",
                 metric_name,
                 le,
-                self.buckets[i].load(Ordering::Relaxed)
+                bucket.load(Ordering::Relaxed)
             ));
         }
         let total = self.count.load(Ordering::Relaxed);
@@ -521,9 +524,7 @@ pub fn read_recent_threat_intel_records(
     }
 
     records.sort_by_key(|right| std::cmp::Reverse(right.timestamp));
-    if records.len() > limit {
-        records.truncate(limit);
-    }
+    records.truncate(limit);
     Ok(records)
 }
 
@@ -844,11 +845,23 @@ async fn verify(
     };
 
     // 4. Decrypt payload strictly with derived per-challenge key (no static master fallback unless legacy opted-in)
-    let nonce = Nonce::from_slice(&iv_bytes);
+    let iv_arr: [u8; 12] = match iv_bytes.as_slice().try_into() {
+        Ok(arr) => arr,
+        Err(_) => {
+            return HttpResponse::BadRequest().json(VerifyResponse::err("Invalid IV length."));
+        }
+    };
+    let nonce = Nonce::from(iv_arr);
     let decrypted_bytes = if let Some(cid) = encoded_data.challenge_id.as_deref() {
         let session_key = derive_session_key(&state.payload_secret_key, cid);
-        let cipher = Aes256Gcm::new(aes_gcm::Key::<Aes256Gcm>::from_slice(&session_key));
-        match cipher.decrypt(nonce, cipher_bytes.as_ref()) {
+        let cipher = match Aes256Gcm::new_from_slice(&session_key) {
+            Ok(c) => c,
+            Err(_) => {
+                return HttpResponse::InternalServerError()
+                    .json(VerifyResponse::err("Cipher initialisation error."));
+            }
+        };
+        match cipher.decrypt(&nonce, cipher_bytes.as_ref()) {
             Ok(b) => b,
             Err(_) => {
                 return HttpResponse::BadRequest()
@@ -856,9 +869,14 @@ async fn verify(
             }
         }
     } else {
-        let master_cipher =
-            Aes256Gcm::new(aes_gcm::Key::<Aes256Gcm>::from_slice(&state.payload_secret_key));
-        match master_cipher.decrypt(nonce, cipher_bytes.as_ref()) {
+        let master_cipher = match Aes256Gcm::new_from_slice(&state.payload_secret_key) {
+            Ok(c) => c,
+            Err(_) => {
+                return HttpResponse::InternalServerError()
+                    .json(VerifyResponse::err("Cipher initialisation error."));
+            }
+        };
+        match master_cipher.decrypt(&nonce, cipher_bytes.as_ref()) {
             Ok(b) => b,
             Err(_) => {
                 return HttpResponse::BadRequest()
@@ -874,6 +892,13 @@ async fn verify(
                 .json(VerifyResponse::err("Invalid payload structure."))
         }
     };
+
+    if let Some(ref inner_cid) = data.challenge_id {
+        if encoded_data.challenge_id.as_deref() != Some(inner_cid.as_str()) {
+            return HttpResponse::BadRequest()
+                .json(VerifyResponse::err("Challenge binding mismatch."));
+        }
+    }
 
     // 5. Enforce timestamp freshness (5-minute window)
     if (current_ms - data.timestamp).abs() > 300_000 {
@@ -1093,16 +1118,16 @@ async fn verify(
     let jti = hex::encode(Sha256::digest(
         format!("{}:{}:{}", current_ms, rand::random::<u64>(), ip_hash).as_bytes(),
     ));
-    let token = state.key_ring.create_jwt(
-        outcome.passed,
-        outcome.score,
-        outcome.risk_tier.as_str(),
-        current_ms,
-        &jti,
-        &hostname,
-        effective_action.as_deref(),
-        effective_sitekey.as_deref(),
-    );
+    let token = state.key_ring.create_jwt(&JwtClaimsInput {
+        passed: outcome.passed,
+        score: outcome.score,
+        risk_tier: outcome.risk_tier.as_str(),
+        timestamp_ms: current_ms,
+        jti: &jti,
+        hostname: &hostname,
+        action: effective_action.as_deref(),
+        sitekey: effective_sitekey.as_deref(),
+    });
 
     let message = match outcome.risk_tier {
         RiskTier::Allow => "Verification successful. Human behaviour pattern confirmed.",
@@ -1505,7 +1530,7 @@ async fn receive_threat_intel(
             .json(VerifyResponse::err("Signature verification failed."));
     }
 
-    if intel.score > 0.7 || intel.score < 0.0 || intel.anonymized_signature.is_empty() {
+    if !(0.0..=0.7).contains(&intel.score) || intel.anonymized_signature.is_empty() {
         return HttpResponse::BadRequest()
             .json(VerifyResponse::err("Invalid threat signature data."));
     }
@@ -1833,10 +1858,9 @@ fn calculate_kinematics(events: &[(f64, f64, f64)]) -> (f64, f64, f64) {
         / speeds.len() as f64;
 
     let mut accels = Vec::new();
-    for i in 1..speeds.len() {
-        let dt = dts[i];
+    for (pair, &dt) in speeds.windows(2).zip(dts.iter().skip(1)) {
         if dt > 0.0 {
-            accels.push((speeds[i] - speeds[i - 1]) / dt);
+            accels.push((pair[1] - pair[0]) / dt);
         }
     }
     let accel_var = if accels.is_empty() {
@@ -1934,10 +1958,8 @@ async fn main() -> std::io::Result<()> {
                 continue;
             }
             if let Some(pk_hex) = pubkeys.get(i).filter(|s| !s.is_empty()) {
-                if let Ok(bytes) = hex::decode(pk_hex) {
-                    if let Ok(vk) = VerifyingKey::try_from(bytes.as_slice()) {
-                        trusted_peers.insert(peer.clone(), vk);
-                    }
+                if let Some(vk) = parse_verifying_key_hex(pk_hex) {
+                    trusted_peers.insert(peer.clone(), vk);
                 }
             }
         }
@@ -2031,11 +2053,8 @@ async fn main() -> std::io::Result<()> {
                                         {
                                             continue;
                                         }
-                                        if let Ok(bytes) = hex::decode(&p.pubkey) {
-                                            if let Ok(vk) = VerifyingKey::try_from(bytes.as_slice())
-                                            {
-                                                trusted.entry(p.url).or_insert(vk);
-                                            }
+                                        if let Some(vk) = parse_verifying_key_hex(&p.pubkey) {
+                                            trusted.entry(p.url).or_insert(vk);
                                         }
                                     }
                                 }
@@ -2162,16 +2181,16 @@ mod tests {
         let old_ring = KeyRing::new(old_key.clone(), vec![]);
         let rotated_ring = KeyRing::new(new_key, vec![old_key.verifying_key()]);
 
-        let token = old_ring.create_jwt(
-            true,
-            0.92,
-            "allow",
-            now_ms(),
-            "jti-rotate-1",
-            "opensentinel.azanianeagle.co.za",
-            Some("login"),
-            None,
-        );
+        let token = old_ring.create_jwt(&JwtClaimsInput {
+            passed: true,
+            score: 0.92,
+            risk_tier: "allow",
+            timestamp_ms: now_ms(),
+            jti: "jti-rotate-1",
+            hostname: "opensentinel.azanianeagle.co.za",
+            action: Some("login"),
+            sitekey: None,
+        });
         let claims = rotated_ring
             .verify_jwt(&token)
             .expect("rotated ring must verify tokens signed by previous key");
@@ -2197,16 +2216,16 @@ mod tests {
         )
         .await;
 
-        let token = state.key_ring.create_jwt(
-            true,
-            0.91,
-            "allow",
-            now_ms(),
-            "jti-once-123",
-            "opensentinel.azanianeagle.co.za",
-            Some("login"),
-            Some("pk_live_za"),
-        );
+        let token = state.key_ring.create_jwt(&JwtClaimsInput {
+            passed: true,
+            score: 0.91,
+            risk_tier: "allow",
+            timestamp_ms: now_ms(),
+            jti: "jti-once-123",
+            hostname: "opensentinel.azanianeagle.co.za",
+            action: Some("login"),
+            sitekey: Some("pk_live_za"),
+        });
 
         // Wrong secret rejected
         let bad_secret = test::TestRequest::post()

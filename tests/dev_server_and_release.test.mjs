@@ -243,3 +243,67 @@ test('all v1.2.0 polyglot release manifests, custom domain, and workflows are sy
     assert.match(clientSensor, /OpenSentinel/);
     assert.match(docsSensor, /OpenSentinel/);
 });
+
+test('GitHub Actions workflows and Rust sources pass static CI hygiene guards', () => {
+    const workflowDir = path.join(ROOT, '.github/workflows');
+    const workflowFiles = fs.readdirSync(workflowDir).filter((f) => f.endsWith('.yml'));
+    assert.ok(workflowFiles.length >= 6, 'expected all 6 GitHub workflows');
+
+    for (const file of workflowFiles) {
+        const content = fs.readFileSync(path.join(workflowDir, file), 'utf8');
+        // Never use deprecated actions/checkout@v3
+        assert.doesNotMatch(content, /actions\/checkout@v3/, `${file} uses deprecated actions/checkout@v3`);
+        // Never run bare `npm ci` without guarding for missing package-lock.json
+        if (/\bnpm ci\b/.test(content)) {
+            assert.match(
+                content,
+                /if \[ -f package-lock\.json \]; then[\s\S]*npm ci[\s\S]*else[\s\S]*npm install/,
+                `${file} runs npm ci without fallback when package-lock.json is absent`
+            );
+        }
+        // Workspace root is '.', never misconfigure rust-cache with server -> target
+        assert.doesNotMatch(
+            content,
+            /workspaces:\s*server\s*->\s*target/,
+            `${file} has stale rust-cache workspaces mapping`
+        );
+    }
+
+    const ciAudit = fs.readFileSync(path.join(workflowDir, 'ci-audit.yml'), 'utf8');
+    assert.match(ciAudit, /cargo generate-lockfile/);
+    assert.match(ciAudit, /cargo audit -f Cargo\.lock/);
+
+    const publishSdks = fs.readFileSync(path.join(workflowDir, 'publish-sdks.yml'), 'utf8');
+    assert.match(publishSdks, /cargo publish --allow-dirty/);
+
+    const releaseYml = fs.readFileSync(path.join(workflowDir, 'release.yml'), 'utf8');
+    assert.match(releaseYml, /startsWith\(github\.ref, 'refs\/tags\/'\)/);
+
+    // Rust static guards: no nonexistent ed25519-dalek VerifyingKey::try_from or deprecated aes_gcm from_slice
+    const rustDir = path.join(ROOT, 'server/src');
+    const rustFiles = fs.readdirSync(rustDir).filter((f) => f.endsWith('.rs'));
+    for (const file of rustFiles) {
+        const src = fs.readFileSync(path.join(rustDir, file), 'utf8');
+        assert.doesNotMatch(
+            src,
+            /VerifyingKey::try_from\(/,
+            `${file} uses nonexistent VerifyingKey::try_from`
+        );
+        assert.doesNotMatch(
+            src,
+            /aes_gcm::Key::<Aes256Gcm>::from_slice\(/,
+            `${file} uses deprecated generic-array from_slice`
+        );
+        assert.doesNotMatch(
+            src,
+            /Nonce::from_slice\(/,
+            `${file} uses deprecated Nonce::from_slice`
+        );
+    }
+
+    // Playwright integration test must isolate human context from WebDriver flag
+    const e2ePy = fs.readFileSync(path.join(ROOT, 'tests/integration_tests.py'), 'utf8');
+    assert.match(e2ePy, /human_context\.add_init_script/);
+    assert.match(e2ePy, /navigator, 'webdriver'/);
+});
+

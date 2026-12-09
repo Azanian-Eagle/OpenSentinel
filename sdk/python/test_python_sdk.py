@@ -4,7 +4,7 @@ import sys
 import threading
 import time
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import MagicMock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__))))
@@ -23,9 +23,7 @@ class _MockOpenSentinelHandler(BaseHTTPRequestHandler):
         if self.slow_delay > 0:
             time.sleep(self.slow_delay)
         if self.fail_mode:
-            self.send_response(503)
-            self.end_headers()
-            self.wfile.write(b'{"error":"unavailable"}')
+            self._write_json(503, {"error": "unavailable"})
             return
 
         if self.path.startswith("/challenge"):
@@ -60,14 +58,12 @@ class _MockOpenSentinelHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.slow_delay > 0:
             time.sleep(self.slow_delay)
-        if self.fail_mode:
-            self.send_response(503)
-            self.end_headers()
-            self.wfile.write(b'{"error":"unavailable"}')
-            return
-
         length = int(self.headers.get("Content-Length", "0"))
         raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
+        if self.fail_mode:
+            self._write_json(503, {"error": "unavailable"})
+            return
+
         data = json.loads(raw)
 
         if self.path == "/compat/siteverify":
@@ -120,7 +116,7 @@ def _start_server(fail_mode=False, slow_delay=0.0):
     Handler.jwks_fetches = 0
     Handler.seen_tokens = set()
 
-    server = HTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, Handler, f"http://127.0.0.1:{server.server_port}"

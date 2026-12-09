@@ -21,12 +21,15 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
 
       - name: Build and Obfuscate
-        run: |
-          chmod +x scripts/prepare_deploy.sh
-          ./scripts/prepare_deploy.sh
+        run: bash scripts/prepare_deploy.sh
 
       - name: Deploy
         uses: JamesIves/github-pages-deploy-action@v4

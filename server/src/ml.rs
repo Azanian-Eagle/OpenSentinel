@@ -61,7 +61,8 @@ impl SessionPool {
 
     /// Runs ONNX inference and extracts calibrated human probability from `outputs[1]` when
     /// available (RandomForest with `zipmap=False`), falling back gracefully to `outputs[0]`.
-    fn predict(&self, features: &[f32; 5]) -> Result<f64, String> {
+    /// Returns `(human_probability, is_calibrated_probability)`.
+    fn predict(&self, features: &[f32; 5]) -> Result<(f64, bool), String> {
         let idx = self.next.fetch_add(1, Ordering::Relaxed) % self.sessions.len();
         let mut session = match self.sessions[idx].lock() {
             Ok(g) => g,
@@ -83,7 +84,7 @@ impl SessionPool {
                 if probs.len() >= 2 {
                     let human_prob = probs[1] as f64;
                     if human_prob.is_finite() {
-                        return Ok(human_prob.clamp(0.0, 1.0));
+                        return Ok((human_prob.clamp(0.0, 1.0), true));
                     }
                 }
             }
@@ -93,7 +94,7 @@ impl SessionPool {
             .try_extract_tensor::<i64>()
             .map_err(|e| format!("Failed to extract label tensor: {}", e))?;
         let label = labels.first().copied().unwrap_or(0);
-        Ok(if label == 1 { 0.85 } else { 0.15 })
+        Ok((if label == 1 { 0.85 } else { 0.15 }, false))
     }
 }
 
@@ -165,6 +166,7 @@ pub fn reload_models() -> Result<(String, u64, bool), String> {
 }
 
 /// Kept for backwards compatibility with existing tests.
+#[allow(dead_code)]
 pub fn predict_bot_probability(
     avg_deviation: f64,
     avg_speed: f64,
@@ -172,7 +174,7 @@ pub fn predict_bot_probability(
     keystroke_interval: f64,
     keystroke_variance: f64,
 ) -> Result<f64, Box<dyn std::error::Error>> {
-    let (primary_score, _) = predict_with_shadow(&[
+    let (primary_score, _, _) = predict_with_shadow(&[
         avg_deviation as f32,
         avg_speed as f32,
         speed_variance as f32,
@@ -183,19 +185,19 @@ pub fn predict_bot_probability(
     Ok(primary_score)
 }
 
-/// Evaluates primary model and optional shadow/canary model concurrently without blocking enforcement.
-pub fn predict_with_shadow(features: &[f32; 5]) -> Result<(f64, Option<f64>), String> {
+/// Evaluates primary model and optional shadow/canary model without blocking enforcement.
+pub fn predict_with_shadow(features: &[f32; 5]) -> Result<(f64, bool, Option<f64>), String> {
     let guard = match registry().read() {
         Ok(g) => g,
         Err(p) => p.into_inner(),
     };
     let primary_pool = guard.primary.as_ref().map_err(|e| e.clone())?;
-    let primary_prob = primary_pool.predict(features)?;
+    let (primary_prob, is_calibrated) = primary_pool.predict(features)?;
     let shadow_prob = guard
         .shadow
         .as_ref()
-        .and_then(|sp| sp.predict(features).ok());
-    Ok((primary_prob, shadow_prob))
+        .and_then(|sp| sp.predict(features).ok().map(|(p, _)| p));
+    Ok((primary_prob, is_calibrated, shadow_prob))
 }
 
 /// Risk tier returned by the adaptive evaluation engine.
@@ -314,8 +316,8 @@ pub fn evaluate_behaviour(
         features.keystroke_interval as f32,
         features.keystroke_variance as f32,
     ];
-    let (onnx_prob, shadow_prob) = match predict_with_shadow(&onnx_features) {
-        Ok((p, s)) => (Some(p), s),
+    let (onnx_result, shadow_prob) = match predict_with_shadow(&onnx_features) {
+        Ok((p, is_calibrated, s)) => (Some((p, is_calibrated)), s),
         Err(e) => {
             log::warn!("ONNX inference fallback to physiological scorer: {}", e);
             (None, None)
@@ -370,8 +372,7 @@ pub fn evaluate_behaviour(
             reasons.push("robotic_keystroke_cadence");
         }
 
-        if features.dwell_mean >= 25.0 && features.dwell_mean <= 350.0 && features.dwell_variance >= 8.0
-        {
+        if (25.0..=350.0).contains(&features.dwell_mean) && features.dwell_variance >= 8.0 {
             heuristic += 0.08;
         }
     }
@@ -403,10 +404,11 @@ pub fn evaluate_behaviour(
 
     heuristic = heuristic.clamp(0.0, 1.0);
 
-    // Blend calibrated ONNX probability with physiological scorer
-    let mut combined = if let Some(ml_p) = onnx_prob {
+    // Blend ONNX probability with physiological scorer (down-weight legacy binary fallback)
+    let mut combined = if let Some((ml_p, is_calibrated)) = onnx_result {
         if features.pointer_count >= 5 || features.key_count >= 2 {
-            (0.45 * ml_p + 0.55 * heuristic).clamp(0.0, 1.0)
+            let ml_weight = if is_calibrated { 0.45 } else { 0.25 };
+            (ml_weight * ml_p + (1.0 - ml_weight) * heuristic).clamp(0.0, 1.0)
         } else {
             // Touch/scroll/accessible-only sessions rely primarily on modality-aware scorer
             heuristic

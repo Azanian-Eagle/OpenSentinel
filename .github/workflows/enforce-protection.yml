@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Enforce Branch Protection
         env:
@@ -20,5 +20,4 @@ jobs:
             echo "Please add a Personal Access Token (PAT) with 'repo' scope as ADMIN_TOKEN in Repository Secrets."
             exit 1
           fi
-          chmod +x scripts/protect_branch.sh
-          ./scripts/protect_branch.sh
+          bash scripts/protect_branch.sh

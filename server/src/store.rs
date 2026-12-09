@@ -79,6 +79,7 @@ impl StateStore {
         }
     }
 
+    #[cfg(test)]
     pub fn new_in_memory() -> Self {
         Self {
             redis_addr: None,
@@ -334,7 +335,7 @@ async fn redis_get(ep: &RedisEndpoint, key: &str) -> Result<Option<String>, std:
     if header.starts_with('$') {
         let mut val = String::new();
         conn.read_line(&mut val).await?;
-        return Ok(Some(val.trim_end_matches(&['\r', '\n'][..]).to_string()));
+        return Ok(Some(val.trim_end_matches(['\r', '\n']).to_string()));
     }
     Ok(None)
 }

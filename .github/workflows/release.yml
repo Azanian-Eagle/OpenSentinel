@@ -23,9 +23,9 @@ jobs:
     runs-on: "ubuntu-22.04"
     outputs:
       val: ${{ steps.plan.outputs.manifest }}
-      tag: ${{ !github.event.pull_request && github.ref_name || '' }}
-      tag-flag: ${{ !github.event.pull_request && format('--tag={0}', github.ref_name) || '' }}
-      publishing: ${{ !github.event.pull_request }}
+      tag: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+      tag-flag: ${{ startsWith(github.ref, 'refs/tags/') && format('--tag={0}', github.ref_name) || '' }}
+      publishing: ${{ startsWith(github.ref, 'refs/tags/') }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -46,34 +46,42 @@ jobs:
                 for fpath in files_toml:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
-                            c = f.read()
+                            old_c = f.read()
+                        c = old_c
                         c = re.sub(r'^version = \".*\"', f'version = \"{tag}\"', c, flags=re.MULTILINE)
-                        with open(fpath, 'w', encoding='utf-8') as f:
-                            f.write(c)
+                        if c != old_c:
+                            with open(fpath, 'w', encoding='utf-8') as f:
+                                f.write(c)
 
                 files_json = ['package.json', 'sdk/node/package.json', 'sdk/react/opensentinel-react/package.json']
                 for fpath in files_json:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
-                            c = f.read()
+                            old_c = f.read()
+                        c = old_c
                         c = re.sub(r'\"version\": \".*\"', f'\"version\": \"{tag}\"', c)
-                        with open(fpath, 'w', encoding='utf-8') as f:
-                            f.write(c)
+                        if c != old_c:
+                            with open(fpath, 'w', encoding='utf-8') as f:
+                                f.write(c)
 
                 if os.path.exists('sdk/python/setup.py'):
                     with open('sdk/python/setup.py', 'r', encoding='utf-8') as f:
-                        c = f.read()
+                        old_c = f.read()
+                    c = old_c
                     c = re.sub(r'version=\".*\"', f'version=\"{tag}\"', c)
-                    with open('sdk/python/setup.py', 'w', encoding='utf-8') as f:
-                        f.write(c)
+                    if c != old_c:
+                        with open('sdk/python/setup.py', 'w', encoding='utf-8') as f:
+                            f.write(c)
 
                 if os.path.exists('k8s/helm/opensentinel/Chart.yaml'):
                     with open('k8s/helm/opensentinel/Chart.yaml', 'r', encoding='utf-8') as f:
-                        c = f.read()
+                        old_c = f.read()
+                    c = old_c
                     c = re.sub(r'^version: .*', f'version: {tag}', c, flags=re.MULTILINE)
                     c = re.sub(r'^appVersion: .*', f'appVersion: \"{tag}\"', c, flags=re.MULTILINE)
-                    with open('k8s/helm/opensentinel/Chart.yaml', 'w') as f:
-                        f.write(c)
+                    if c != old_c:
+                        with open('k8s/helm/opensentinel/Chart.yaml', 'w', encoding='utf-8') as f:
+                            f.write(c)
                 '''))"
           fi
       - name: Install dist
@@ -86,7 +94,7 @@ jobs:
           path: ~/.cargo/bin/dist
       - id: plan
         run: |
-          dist ${{ (!github.event.pull_request && format('host --steps=create --tag={0}', github.ref_name)) || 'plan' }} --output-format=json > plan-dist-manifest.json
+          dist ${{ (startsWith(github.ref, 'refs/tags/') && format('host --steps=create --tag={0}', github.ref_name)) || 'plan' }} --output-format=json > plan-dist-manifest.json
           echo "dist ran successfully"
           cat plan-dist-manifest.json
           echo "manifest=$(jq -c "." plan-dist-manifest.json)" >> "$GITHUB_OUTPUT"
@@ -131,34 +139,42 @@ jobs:
                 for fpath in files_toml:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
-                            c = f.read()
+                            old_c = f.read()
+                        c = old_c
                         c = re.sub(r'^version = \".*\"', f'version = \"{tag}\"', c, flags=re.MULTILINE)
-                        with open(fpath, 'w', encoding='utf-8') as f:
-                            f.write(c)
+                        if c != old_c:
+                            with open(fpath, 'w', encoding='utf-8') as f:
+                                f.write(c)
 
                 files_json = ['package.json', 'sdk/node/package.json', 'sdk/react/opensentinel-react/package.json']
                 for fpath in files_json:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
-                            c = f.read()
+                            old_c = f.read()
+                        c = old_c
                         c = re.sub(r'\"version\": \".*\"', f'\"version\": \"{tag}\"', c)
-                        with open(fpath, 'w', encoding='utf-8') as f:
-                            f.write(c)
+                        if c != old_c:
+                            with open(fpath, 'w', encoding='utf-8') as f:
+                                f.write(c)
 
                 if os.path.exists('sdk/python/setup.py'):
                     with open('sdk/python/setup.py', 'r', encoding='utf-8') as f:
-                        c = f.read()
+                        old_c = f.read()
+                    c = old_c
                     c = re.sub(r'version=\".*\"', f'version=\"{tag}\"', c)
-                    with open('sdk/python/setup.py', 'w', encoding='utf-8') as f:
-                        f.write(c)
+                    if c != old_c:
+                        with open('sdk/python/setup.py', 'w', encoding='utf-8') as f:
+                            f.write(c)
 
                 if os.path.exists('k8s/helm/opensentinel/Chart.yaml'):
                     with open('k8s/helm/opensentinel/Chart.yaml', 'r', encoding='utf-8') as f:
-                        c = f.read()
+                        old_c = f.read()
+                    c = old_c
                     c = re.sub(r'^version: .*', f'version: {tag}', c, flags=re.MULTILINE)
                     c = re.sub(r'^appVersion: .*', f'appVersion: \"{tag}\"', c, flags=re.MULTILINE)
-                    with open('k8s/helm/opensentinel/Chart.yaml', 'w') as f:
-                        f.write(c)
+                    if c != old_c:
+                        with open('k8s/helm/opensentinel/Chart.yaml', 'w', encoding='utf-8') as f:
+                            f.write(c)
                 '''))"
           fi
       - name: Install Rust non-interactively if not already installed
@@ -227,34 +243,42 @@ jobs:
                 for fpath in files_toml:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
-                            c = f.read()
+                            old_c = f.read()
+                        c = old_c
                         c = re.sub(r'^version = \".*\"', f'version = \"{tag}\"', c, flags=re.MULTILINE)
-                        with open(fpath, 'w', encoding='utf-8') as f:
-                            f.write(c)
+                        if c != old_c:
+                            with open(fpath, 'w', encoding='utf-8') as f:
+                                f.write(c)
 
                 files_json = ['package.json', 'sdk/node/package.json', 'sdk/react/opensentinel-react/package.json']
                 for fpath in files_json:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
-                            c = f.read()
+                            old_c = f.read()
+                        c = old_c
                         c = re.sub(r'\"version\": \".*\"', f'\"version\": \"{tag}\"', c)
-                        with open(fpath, 'w', encoding='utf-8') as f:
-                            f.write(c)
+                        if c != old_c:
+                            with open(fpath, 'w', encoding='utf-8') as f:
+                                f.write(c)
 
                 if os.path.exists('sdk/python/setup.py'):
                     with open('sdk/python/setup.py', 'r', encoding='utf-8') as f:
-                        c = f.read()
+                        old_c = f.read()
+                    c = old_c
                     c = re.sub(r'version=\".*\"', f'version=\"{tag}\"', c)
-                    with open('sdk/python/setup.py', 'w', encoding='utf-8') as f:
-                        f.write(c)
+                    if c != old_c:
+                        with open('sdk/python/setup.py', 'w', encoding='utf-8') as f:
+                            f.write(c)
 
                 if os.path.exists('k8s/helm/opensentinel/Chart.yaml'):
                     with open('k8s/helm/opensentinel/Chart.yaml', 'r', encoding='utf-8') as f:
-                        c = f.read()
+                        old_c = f.read()
+                    c = old_c
                     c = re.sub(r'^version: .*', f'version: {tag}', c, flags=re.MULTILINE)
                     c = re.sub(r'^appVersion: .*', f'appVersion: \"{tag}\"', c, flags=re.MULTILINE)
-                    with open('k8s/helm/opensentinel/Chart.yaml', 'w') as f:
-                        f.write(c)
+                    if c != old_c:
+                        with open('k8s/helm/opensentinel/Chart.yaml', 'w', encoding='utf-8') as f:
+                            f.write(c)
                 '''))"
           fi
       - name: Install cached dist
@@ -317,34 +341,42 @@ jobs:
                 for fpath in files_toml:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
-                            c = f.read()
+                            old_c = f.read()
+                        c = old_c
                         c = re.sub(r'^version = \".*\"', f'version = \"{tag}\"', c, flags=re.MULTILINE)
-                        with open(fpath, 'w', encoding='utf-8') as f:
-                            f.write(c)
+                        if c != old_c:
+                            with open(fpath, 'w', encoding='utf-8') as f:
+                                f.write(c)
 
                 files_json = ['package.json', 'sdk/node/package.json', 'sdk/react/opensentinel-react/package.json']
                 for fpath in files_json:
                     if os.path.exists(fpath):
                         with open(fpath, 'r', encoding='utf-8') as f:
-                            c = f.read()
+                            old_c = f.read()
+                        c = old_c
                         c = re.sub(r'\"version\": \".*\"', f'\"version\": \"{tag}\"', c)
-                        with open(fpath, 'w', encoding='utf-8') as f:
-                            f.write(c)
+                        if c != old_c:
+                            with open(fpath, 'w', encoding='utf-8') as f:
+                                f.write(c)
 
                 if os.path.exists('sdk/python/setup.py'):
                     with open('sdk/python/setup.py', 'r', encoding='utf-8') as f:
-                        c = f.read()
+                        old_c = f.read()
+                    c = old_c
                     c = re.sub(r'version=\".*\"', f'version=\"{tag}\"', c)
-                    with open('sdk/python/setup.py', 'w', encoding='utf-8') as f:
-                        f.write(c)
+                    if c != old_c:
+                        with open('sdk/python/setup.py', 'w', encoding='utf-8') as f:
+                            f.write(c)
 
                 if os.path.exists('k8s/helm/opensentinel/Chart.yaml'):
                     with open('k8s/helm/opensentinel/Chart.yaml', 'r', encoding='utf-8') as f:
-                        c = f.read()
+                        old_c = f.read()
+                    c = old_c
                     c = re.sub(r'^version: .*', f'version: {tag}', c, flags=re.MULTILINE)
                     c = re.sub(r'^appVersion: .*', f'appVersion: \"{tag}\"', c, flags=re.MULTILINE)
-                    with open('k8s/helm/opensentinel/Chart.yaml', 'w') as f:
-                        f.write(c)
+                    if c != old_c:
+                        with open('k8s/helm/opensentinel/Chart.yaml', 'w', encoding='utf-8') as f:
+                            f.write(c)
                 '''))"
           fi
       - name: Install cached dist

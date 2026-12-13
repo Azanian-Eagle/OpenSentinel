@@ -250,9 +250,9 @@
                 normalised = Math.min(1.0, normalised + 0.28);
             }
 
-            const totalEvents = (sensor.trustedEvents || 0) + (sensor.untrustedEvents || 0);
-            if (totalEvents > 0 && (sensor.untrustedEvents || 0) / totalEvents > 0.35) {
-                normalised *= 0.25;
+            const totalEvents = (sensor.trustedEventCount || 0) + (sensor.untrustedEventCount || 0);
+            if (totalEvents > 0 && (sensor.untrustedEventCount || 0) / totalEvents > 0.35) {
+                normalised = Math.min(normalised * 0.25, 0.25);
             }
 
             let risk_tier = 'block';

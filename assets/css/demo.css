@@ -411,6 +411,41 @@ footer {
     border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+.demo-cta .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    text-decoration: none;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    transition: all 0.25s ease;
+}
+
+.demo-cta .primary-btn {
+    background: rgba(0, 242, 255, 0.12);
+    border: 1px solid var(--primary);
+    color: var(--primary);
+    box-shadow: 0 0 10px rgba(0, 242, 255, 0.18);
+}
+
+.demo-cta .primary-btn:hover {
+    background: var(--primary);
+    color: #05050a;
+    box-shadow: 0 0 18px rgba(0, 242, 255, 0.45);
+}
+
+.demo-cta .secondary-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+}
+
+.demo-cta .secondary-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: #ffffff;
+}
+
 @media (max-width: 480px) {
     .demo-explanation {
         padding: 1rem;

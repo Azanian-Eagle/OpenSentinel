@@ -132,11 +132,19 @@ export function useOpenSentinel(config: OpenSentinelConfig): OpenSentinelHookRet
             setIsEvaluating(true);
             setError(null);
             try {
-                const res = await window.OpenSentinel.verify({
-                    sitekey: overrides?.sitekey ?? configRef.current.sitekey,
-                    action: overrides?.action ?? configRef.current.action,
-                    accessibleConfirmed: overrides?.accessibleConfirmed,
-                });
+                const verifyOpts: {
+                    action?: string;
+                    sitekey?: string;
+                    accessibleConfirmed?: boolean;
+                } = {};
+                const resolvedSitekey = overrides?.sitekey ?? configRef.current.sitekey;
+                const resolvedAction = overrides?.action ?? configRef.current.action;
+                if (resolvedSitekey !== undefined) verifyOpts.sitekey = resolvedSitekey;
+                if (resolvedAction !== undefined) verifyOpts.action = resolvedAction;
+                if (overrides?.accessibleConfirmed !== undefined) {
+                    verifyOpts.accessibleConfirmed = overrides.accessibleConfirmed;
+                }
+                const res = await window.OpenSentinel.verify(verifyOpts);
                 setScore(typeof res.score === 'number' ? res.score : null);
                 setRiskTier(res.risk_tier ?? (res.passed ? 'allow' : 'block'));
                 if (res.passed) {

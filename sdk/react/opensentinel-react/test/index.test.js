@@ -2,28 +2,23 @@ const test = require('node:test');
 const assert = require('node:assert');
 const Module = require('node:module');
 
-// Provide a lightweight React stub when running unit tests without peerDependencies installed
-let originalResolve = null;
-try {
-    require.resolve('react');
-} catch (_err) {
-    const mockReact = {
-        useState(init) { return [init, () => {}]; },
-        useEffect() {},
-        useRef(init) { return { current: init }; },
-        useCallback(fn) { return fn; },
-        createElement(type, props, ...children) {
-            return { type, props: props || {}, children };
-        }
-    };
-    mockReact.default = mockReact;
-    originalResolve = Module._resolveFilename;
-    Module._resolveFilename = function (request, parent, isMain, options) {
-        if (request === 'react') return 'react';
-        return originalResolve.call(this, request, parent, isMain, options);
-    };
-    require.cache['react'] = { id: 'react', filename: 'react', loaded: true, exports: mockReact };
-}
+// Provide a deterministic React hook & createElement harness for Node unit tests
+const mockReact = {
+    useState(init) { return [init, () => {}]; },
+    useEffect() {},
+    useRef(init) { return { current: init }; },
+    useCallback(fn) { return fn; },
+    createElement(type, props, ...children) {
+        return { type, props: props || {}, children };
+    }
+};
+mockReact.default = mockReact;
+const originalResolve = Module._resolveFilename;
+Module._resolveFilename = function (request, parent, isMain, options) {
+    if (request === 'react') return 'react';
+    return originalResolve.call(this, request, parent, isMain, options);
+};
+require.cache['react'] = { id: 'react', filename: 'react', loaded: true, exports: mockReact };
 
 const opensentinelReact = require('../index.js');
 

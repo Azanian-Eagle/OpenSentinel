@@ -10,7 +10,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const DOCS_DIR = path.join(ROOT_DIR, 'docs');
 const CLIENT_DIR = path.join(ROOT_DIR, 'client');
 const MAX_BODY_BYTES = 256 * 1024;
-const CHALLENGE_TTL_MS = 120 * 1000;
+const CHALLENGE_TTL_MS = 90 * 1000;
 const TOKEN_TTL_SECONDS = 300;
 const MAX_STORE_ENTRIES = 10000;
 
@@ -301,16 +301,21 @@ function readJsonBody(req) {
     return new Promise((resolve, reject) => {
         const chunks = [];
         let size = 0;
+        let finished = false;
         req.on('data', (chunk) => {
+            if (finished) return;
             size += chunk.length;
             if (size > MAX_BODY_BYTES) {
+                finished = true;
+                req.pause();
                 reject(Object.assign(new Error('Payload too large'), { statusCode: 413 }));
-                req.destroy();
                 return;
             }
             chunks.push(chunk);
         });
         req.on('end', () => {
+            if (finished) return;
+            finished = true;
             try {
                 const raw = Buffer.concat(chunks).toString('utf8').trim();
                 resolve(raw ? JSON.parse(raw) : {});
@@ -318,7 +323,11 @@ function readJsonBody(req) {
                 reject(Object.assign(new Error('Invalid JSON body'), { statusCode: 400 }));
             }
         });
-        req.on('error', reject);
+        req.on('error', (err) => {
+            if (finished) return;
+            finished = true;
+            reject(err);
+        });
     });
 }
 
@@ -518,12 +527,14 @@ function createServer(options = {}) {
             try {
                 body = await readJsonBody(req);
             } catch (err) {
-                return sendJson(res, err.statusCode || 400, {
+                const status = err.statusCode || 400;
+                if (status === 413) res.once('finish', () => req.destroy());
+                return sendJson(res, status, {
                     passed: false,
                     score: 0.0,
                     risk_tier: 'block',
                     message: err.message
-                });
+                }, status === 413 ? { Connection: 'close' } : undefined);
             }
 
             const challengeId = typeof body.challenge_id === 'string' ? body.challenge_id : '';
@@ -612,10 +623,12 @@ function createServer(options = {}) {
             try {
                 body = await readJsonBody(req);
             } catch (err) {
-                return sendJson(res, err.statusCode || 400, {
+                const status = err.statusCode || 400;
+                if (status === 413) res.once('finish', () => req.destroy());
+                return sendJson(res, status, {
                     success: false,
                     'error-codes': ['invalid-input-request']
-                });
+                }, status === 413 ? { Connection: 'close' } : undefined);
             }
 
             const token = body.response || body.token;

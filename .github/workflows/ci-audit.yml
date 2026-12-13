@@ -3,14 +3,8 @@ name: Security & CI Audit
 on:
   push:
     branches: [ master ]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   pull_request:
     branches: [ master ]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
 
 jobs:
   security-audit:

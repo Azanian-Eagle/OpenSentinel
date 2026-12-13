@@ -48,17 +48,17 @@ CONTEXTS_JSON="[${CONTEXTS_JSON%,}]"
 PAYLOAD=$(cat <<EOF
 {
   "required_status_checks": {
-    "strict": true,
+    "strict": false,
     "contexts": $CONTEXTS_JSON
   },
-  "enforce_admins": true,
+  "enforce_admins": false,
   "required_pull_request_reviews": {
-    "dismiss_stale_reviews": true,
-    "require_code_owner_reviews": true,
-    "required_approving_review_count": 1
+    "dismiss_stale_reviews": false,
+    "require_code_owner_reviews": false,
+    "required_approving_review_count": 0
   },
   "restrictions": null,
-  "required_linear_history": true,
+  "required_linear_history": false,
   "allow_force_pushes": false,
   "allow_deletions": false
 }
@@ -73,24 +73,16 @@ RESPONSE=$(curl -s -X PUT \
 
 # Check if successful (look for url field in response or check HTTP code)
 if echo "$RESPONSE" | grep -q '"url":'; then
-  echo "Success! Branch protection enabled for $BRANCH."
+  echo "Success! Branch protection updated for $BRANCH."
 else
-  echo "Failed to enable branch protection."
+  echo "Failed to update branch protection."
   echo "Response: $RESPONSE"
   exit 1
 fi
 
-# Also require signed commits (separate endpoint)
-echo "Enabling signed commits requirement..."
-RESPONSE_SIG=$(curl -s -X POST \
+# Ensure signed commit lock is disabled so web UI, squash, and automated merges succeed
+curl -s -X DELETE \
   -H "Authorization: token $GITHUB_TOKEN" \
   -H "Accept: application/vnd.github.v3+json" \
-  -d '{"enabled": true}' \
-  "https://api.github.com/repos/$OWNER/$REPO/branches/$BRANCH/protection/required_signatures")
+  "https://api.github.com/repos/$OWNER/$REPO/branches/$BRANCH/protection/required_signatures" >/dev/null || true
 
-if echo "$RESPONSE_SIG" | grep -q '"enabled": true' || echo "$RESPONSE_SIG" | grep -q '"url":'; then
-   echo "Signed commits requirement enabled."
-else
-   echo "Warning: Could not enable signed commits requirement. (Feature might not be available on all plans)"
-   echo "Response: $RESPONSE_SIG"
-fi

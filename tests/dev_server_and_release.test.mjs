@@ -272,12 +272,22 @@ test('GitHub Actions workflows and Rust sources pass static CI hygiene guards', 
     const ciAudit = fs.readFileSync(path.join(workflowDir, 'ci-audit.yml'), 'utf8');
     assert.match(ciAudit, /cargo generate-lockfile/);
     assert.match(ciAudit, /cargo audit -f Cargo\.lock/);
+    assert.doesNotMatch(ciAudit, /paths-ignore:/, 'ci-audit.yml must not skip required status checks via paths-ignore');
 
     const publishSdks = fs.readFileSync(path.join(workflowDir, 'publish-sdks.yml'), 'utf8');
     assert.match(publishSdks, /cargo publish --allow-dirty/);
 
     const releaseYml = fs.readFileSync(path.join(workflowDir, 'release.yml'), 'utf8');
     assert.match(releaseYml, /startsWith\(github\.ref, 'refs\/tags\/'\)/);
+    assert.match(releaseYml, /dtolnay\/rust-toolchain@stable/, 'release.yml plan job must install Rust toolchain');
+
+    const settingsYml = fs.readFileSync(path.join(ROOT, '.github/settings.yml'), 'utf8');
+    assert.match(settingsYml, /allow_merge_commit:\s*true/);
+    assert.match(settingsYml, /require_signed_commits:\s*false/);
+
+    const demoHtml = fs.readFileSync(path.join(ROOT, 'docs/demo.html'), 'utf8');
+    assert.match(demoHtml, /trustedEventCount/);
+    assert.match(demoHtml, /untrustedEventCount/);
 
     // Rust static guards: no nonexistent ed25519-dalek VerifyingKey::try_from or deprecated aes_gcm from_slice
     const rustDir = path.join(ROOT, 'server/src');

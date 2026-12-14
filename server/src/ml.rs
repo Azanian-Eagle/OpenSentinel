@@ -325,7 +325,7 @@ pub fn evaluate_behaviour(
     };
 
     // 4. Calibrated physiological score across all modalities (corrects px/ms scale & supports mobile/a11y)
-    let mut heuristic = 0.50;
+    let mut heuristic: f64 = 0.50;
 
     // Desktop / pointer trajectory dynamics
     if features.pointer_count >= 5 {

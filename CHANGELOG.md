@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.2.0] - 2026-12-07
+## [1.2.0] - 2026-12-14
 
 ### Added
 - **Multi-Tenant Sitekeys & Token Binding**: Added `SITE_KEYS_JSON` multi-tenant configuration with per-tenant secrets, allowed hostnames, PoW difficulties, and score thresholds. Tokens now embed `action`, `hostname`, `sitekey`, and unique `jti` claims, enforced on `POST /compat/siteverify` with one-time redemption.
@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Eliminated external CDN scripts from `/api/dashboard` with a self-contained inline chart and strict CSP headers, fixed millisecond timestamp rendering, and fixed chunked base64 encoding for large encrypted payloads in `sensor.js`.
 - Hardened Docker Compose, Dockerfile, Kubernetes, and Helm manifests with non-root UID `10001`, read-only root filesystems, dropped Linux capabilities, `startupProbe`, `PodDisruptionBudget`, Valkey sidecar, and fixed `PrometheusRule` alerts (`opensentinel_readiness_failed_total`).
 - Calibrated `scripts/train_model.py` to match runtime `px/ms` kinematics with probability calibration (`CalibratedClassifierCV`) and multi-cohort human/bot distributions.
+- **Rust Build & Test Compilation**: Annotated `heuristic` as `f64` in `server/src/ml.rs` (`evaluate_behaviour`) to resolve ambiguous float method errors (`E0689`), and aliased `actix_web::test` as `actix_test` in `server/src/main.rs` so `#[test]` resolves cleanly to Rust's synchronous test attribute.
+- **Cargo Security Audit**: Pinned patched minimum versions for `actix-http` (`3.21.3`), `serde_json` (`1.0.157`), and `url` (`2.5.9`), disabled the unused `cookies` and `ws` default features on `actix-web` (removing `cookie` `0.16.2` / `RUSTSEC-2026-0594`), and ignored `RUSTSEC-2026-0620` (unused AVX-512 SIMD backend in `curve25519-dalek` `4.1.x`).
 
 ### Documentation
 - Standardised all repository documentation, SDK guides, and website pages on South African English and updated service URLs to `https://opensentinel.azanianeagle.co.za/` and `hello@azanianeagle.co.za`.

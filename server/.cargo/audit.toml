@@ -1,4 +1,6 @@
 [advisories]
 ignore = [
     "RUSTSEC-2026-0258",
+    # curve25519-dalek 4.1.x AVX-512 backend bug (unused on stable without simd backend; ed25519-dalek depends on 4.1.x)
+    "RUSTSEC-2026-0620",
 ]

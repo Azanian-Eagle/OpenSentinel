@@ -17,13 +17,11 @@ jobs:
         uses: Swatinem/rust-cache@v2
       - name: Generate Cargo.lock for audit
         run: |
-          if [ ! -f Cargo.lock ]; then
-            cargo generate-lockfile
-          fi
+          cargo generate-lockfile
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
       - name: Run Security Audit
-        run: cargo audit -f Cargo.lock --ignore RUSTSEC-2026-0258
+        run: cargo audit -f Cargo.lock --ignore RUSTSEC-2026-0258 --ignore RUSTSEC-2026-0620
 
   test:
     runs-on: ubuntu-latest

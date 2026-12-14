@@ -2114,7 +2114,7 @@ async fn main() -> std::io::Result<()> {
 mod tests {
     use super::*;
     use crate::security::{constant_time_eq, SiteConfig};
-    use actix_web::{body::to_bytes, test, App};
+    use actix_web::{body::to_bytes, test as actix_test, App};
     use ed25519_dalek::SigningKey;
 
     fn test_state(federation_enabled: bool, sites: Vec<SiteConfig>) -> web::Data<AppState> {
@@ -2209,7 +2209,7 @@ mod tests {
                 actions: vec!["login".into(), "checkout".into()],
             }],
         );
-        let app = test::init_service(
+        let app = actix_test::init_service(
             App::new().app_data(state.clone()).service(
                 web::resource("/compat/siteverify").route(web::post().to(compat_siteverify)),
             ),
@@ -2228,16 +2228,16 @@ mod tests {
         });
 
         // Wrong secret rejected
-        let bad_secret = test::TestRequest::post()
+        let bad_secret = actix_test::TestRequest::post()
             .uri("/compat/siteverify")
             .set_json(serde_json::json!({ "secret": "wrong", "response": token }))
             .to_request();
-        let resp = test::call_service(&app, bad_secret).await;
+        let resp = actix_test::call_service(&app, bad_secret).await;
         let body = String::from_utf8(to_bytes(resp.into_body()).await.unwrap().to_vec()).unwrap();
         assert!(body.contains("invalid-input-secret"));
 
         // Action mismatch rejected (without consuming token)
-        let bad_action = test::TestRequest::post()
+        let bad_action = actix_test::TestRequest::post()
             .uri("/compat/siteverify")
             .set_json(serde_json::json!({
                 "secret": "sk_live_za",
@@ -2245,12 +2245,12 @@ mod tests {
                 "expected_action": "checkout"
             }))
             .to_request();
-        let resp = test::call_service(&app, bad_action).await;
+        let resp = actix_test::call_service(&app, bad_action).await;
         let body = String::from_utf8(to_bytes(resp.into_body()).await.unwrap().to_vec()).unwrap();
         assert!(body.contains("action-mismatch"));
 
         // First valid redemption succeeds with RFC 3339 challenge_ts
-        let good_req = test::TestRequest::post()
+        let good_req = actix_test::TestRequest::post()
             .uri("/compat/siteverify")
             .set_json(serde_json::json!({
                 "secret": "sk_live_za",
@@ -2259,13 +2259,13 @@ mod tests {
                 "expected_action": "login"
             }))
             .to_request();
-        let resp = test::call_service(&app, good_req).await;
+        let resp = actix_test::call_service(&app, good_req).await;
         let body = String::from_utf8(to_bytes(resp.into_body()).await.unwrap().to_vec()).unwrap();
         assert!(body.contains("\"success\":true"));
         assert!(body.contains("T") && body.contains("Z"));
 
         // Second redemption of same token fails as duplicate replay
-        let replay_req = test::TestRequest::post()
+        let replay_req = actix_test::TestRequest::post()
             .uri("/compat/siteverify")
             .set_json(serde_json::json!({
                 "secret": "sk_live_za",
@@ -2273,7 +2273,7 @@ mod tests {
                 "expected_action": "login"
             }))
             .to_request();
-        let resp = test::call_service(&app, replay_req).await;
+        let resp = actix_test::call_service(&app, replay_req).await;
         let body = String::from_utf8(to_bytes(resp.into_body()).await.unwrap().to_vec()).unwrap();
         assert!(body.contains("timeout-or-duplicate"));
     }
@@ -2281,24 +2281,24 @@ mod tests {
     #[actix_web::test]
     async fn metrics_requires_auth_and_exposes_histograms() {
         let state = test_state(false, vec![]);
-        let app = test::init_service(
+        let app = actix_test::init_service(
             App::new()
                 .app_data(state)
                 .service(web::resource("/metrics").route(web::get().to(metrics))),
         )
         .await;
 
-        let unauth = test::TestRequest::get().uri("/metrics").to_request();
+        let unauth = actix_test::TestRequest::get().uri("/metrics").to_request();
         assert_eq!(
-            test::call_service(&app, unauth).await.status(),
+            actix_test::call_service(&app, unauth).await.status(),
             actix_web::http::StatusCode::UNAUTHORIZED
         );
 
-        let authed = test::TestRequest::get()
+        let authed = actix_test::TestRequest::get()
             .uri("/metrics")
             .insert_header(("Authorization", "Bearer test_metrics_token"))
             .to_request();
-        let resp = test::call_service(&app, authed).await;
+        let resp = actix_test::call_service(&app, authed).await;
         assert!(resp.status().is_success());
         let body = String::from_utf8(to_bytes(resp.into_body()).await.unwrap().to_vec()).unwrap();
         assert!(body.contains("opensentinel_verify_duration_seconds_bucket"));

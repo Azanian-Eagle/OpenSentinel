@@ -28,3 +28,9 @@ We will acknowledge your report within 72 hours and coordinate a timely remediat
 - **Federation & Webhook Outbound Protection:** Peer URLs, discovery endpoints, and alert webhooks are validated against loopback, private, link-local, and cloud metadata IP ranges. Federated threat intelligence requires verified Ed25519 signatures from registered peers and enforces a strict gossip hop limit (`max 3`).
 - **Sovereign Privacy (POPIA, GDPR & CCPA):** Zero PII collection, zero cross-site cookies or device fingerprinting, salted non-reversible IP hashes in structured logs, and zero external CDN scripts in the admin dashboard.
 - **Container & Kubernetes Hardening:** Non-root UID `10001`, `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, dropped Linux capabilities, and `seccompProfile: RuntimeDefault`.
+
+## Dependency Hardening & Cargo Audit Exceptions
+
+- **Minimal Actix Features & Patched Transitive Crates:** `opensentinel-server` disables unused `actix-web` default features (`cookies`, `ws`) so the `cookie` crate is not compiled, and pins minimum patched versions for `actix-http` (`>=3.21.3`), `serde_json` (`>=1.0.157`), and `url` (`>=2.5.9`).
+- **`RUSTSEC-2026-0258` (`h2`) & `RUSTSEC-2026-0620` (`curve25519-dalek`):** Ignored in `server/.cargo/audit.toml` and CI security audits. `RUSTSEC-2026-0620` affects only the opt-in nightly AVX-512 SIMD backend in `curve25519-dalek` `4.1.x` (required transitively by `ed25519-dalek`), which OpenSentinel does not enable.
+

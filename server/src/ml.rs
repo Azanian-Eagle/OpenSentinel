@@ -1,4 +1,5 @@
 use ndarray::Array2;
+use ort::environment::Environment;
 use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
 use ort::value::Tensor;
@@ -36,12 +37,27 @@ struct SessionPool {
     version: u64,
 }
 
+static ORT_ENV: OnceLock<Result<Environment, String>> = OnceLock::new();
+
+fn ort_environment() -> Result<&'static Environment, String> {
+    ORT_ENV
+        .get_or_init(|| {
+            ort::init()
+                .with_name("opensentinel")
+                .build()
+                .map_err(|e| format!("Failed to initialize ORT environment: {}", e))
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
 impl SessionPool {
     fn load(path: &str, version: u64) -> Result<Self, String> {
+        let env = ort_environment()?;
         let count = pool_size();
         let mut sessions = Vec::with_capacity(count);
         for _ in 0..count {
-            let session = Session::builder()
+            let session = Session::builder(env)
                 .map_err(|e| format!("Failed to create ORT builder: {}", e))?
                 .with_optimization_level(GraphOptimizationLevel::Level3)
                 .map_err(|e| format!("Failed to set ORT optimisation level: {}", e))?

@@ -6,8 +6,12 @@ use ort::value::Tensor;
 #[test]
 fn test_bot_prediction() {
     let model_path = "model.onnx";
+    let env = ort::init()
+        .with_name("ml_predict_test")
+        .build()
+        .expect("Failed to initialize ORT environment");
 
-    let mut session = Session::builder()
+    let mut session = Session::builder(&env)
         .unwrap()
         .with_optimization_level(GraphOptimizationLevel::Level3)
         .unwrap()

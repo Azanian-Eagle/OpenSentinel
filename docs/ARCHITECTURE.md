@@ -39,5 +39,5 @@ The backend is modularised into five cohesive components under `server/src/`:
 
 ## 4. Cloud-Native High Availability
 
-- **Non-Root Immutable Containers:** Built on `debian:bookworm-slim` executing as UID `10001` with `readOnlyRootFilesystem: true` and all Linux capabilities dropped.
+- **Non-Root Immutable Containers:** Built on `debian:trixie-slim` executing as UID `10001` with `readOnlyRootFilesystem: true` and all Linux capabilities dropped.
 - **Kubernetes Resilience:** Production Helm chart (`k8s/helm/opensentinel`) configures `RollingUpdate` (`maxUnavailable: 0`), `PodDisruptionBudget` (`minAvailable: 2`), `topologySpreadConstraints`, `startupProbe`/`livenessProbe`/`readinessProbe`, HPA autoscaling, ExternalSecrets, and Prometheus Operator alerts for readiness failures, p99 latency, and token replay surges.

@@ -1,0 +1,830 @@
+Run docker/build-push-action@v6
+(node:3150) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+GitHub Actions runtime token ACs
+Docker info
+Proxy configuration
+Buildx version
+Builder info
+/usr/bin/docker buildx build --annotation org.opencontainers.image.title=OpenSentinel Server --annotation org.opencontainers.image.description=OpenSentinel high-performance backend server and ONNX machine learning engine for non-invasive CAPTCHA-free bot detection --annotation org.opencontainers.image.url=https://opensentinel.azanianeagle.co.za/ --annotation org.opencontainers.image.source=https://github.com/Azanian-Eagle/OpenSentinel --annotation org.opencontainers.image.vendor=Azanian Eagle --annotation org.opencontainers.image.licenses=MIT --file server/Dockerfile --iidfile /home/runner/work/_temp/docker-actions-toolkit-K3qC7o/build-iidfile-14ff7b45fd.txt --label org.opencontainers.image.created=2026-12-15T07:09:46.780Z --label org.opencontainers.image.description=The open standard for invisible web security. Revolutionising human verification with ethical AI to kill the "Select all traffic lights" era. --label org.opencontainers.image.licenses=MIT --label org.opencontainers.image.revision=0da4c46980d443f171805ce14a85b3c2410c6fa6 --label org.opencontainers.image.source=https://github.com/Azanian-Eagle/OpenSentinel --label org.opencontainers.image.title=OpenSentinel --label org.opencontainers.image.url=https://github.com/Azanian-Eagle/OpenSentinel --label org.opencontainers.image.version=1.2.0 --attest type=provenance,mode=max,builder-id=https://github.com/Azanian-Eagle/OpenSentinel/actions/runs/49485454452/attempts/1 --tag ghcr.io/azanian-eagle/opensentinel:1.2.0 --tag ghcr.io/azanian-eagle/opensentinel:latest --tag ghcr.io/azanian-eagle/opensentinel:latest --metadata-file /home/runner/work/_temp/docker-actions-toolkit-K3qC7o/build-metadata-f9ee820611.json --push .
+#0 building with "builder-35d6af92-8895-415e-b101-88ec770eecff" instance using docker-container driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.50kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 ...
+
+#3 [auth] library/rust:pull token for registry-1.docker.io
+#3 DONE 0.0s
+
+#4 [auth] library/debian:pull token for registry-1.docker.io
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/rust:1-bookworm
+#5 ...
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 DONE 0.8s
+
+#5 [internal] load metadata for docker.io/library/rust:1-bookworm
+#5 DONE 0.9s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 2B done
+#6 DONE 0.0s
+
+#7 [stage-1 1/7] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#7 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e done
+#7 ...
+
+#8 [internal] load build context
+#8 transferring context: 1.77MB 0.0s done
+#8 DONE 0.0s
+
+#7 [stage-1 1/7] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#7 sha256:b1dd3d113aab1041fd80cc61d9db7ffbc058f756bf46fc149a0d9aa8b85935f4 24.12MB / 28.25MB 0.2s
+#7 sha256:b1dd3d113aab1041fd80cc61d9db7ffbc058f756bf46fc149a0d9aa8b85935f4 28.25MB / 28.25MB 0.2s done
+#7 extracting sha256:b1dd3d113aab1041fd80cc61d9db7ffbc058f756bf46fc149a0d9aa8b85935f4
+#7 extracting sha256:b1dd3d113aab1041fd80cc61d9db7ffbc058f756bf46fc149a0d9aa8b85935f4 1.6s done
+#7 DONE 1.8s
+
+#9 [builder 1/4] FROM docker.io/library/rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
+#9 resolve docker.io/library/rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 done
+#9 sha256:288ecf7056b68ee304729f9b3b50ff20e66978f5aad5584e50ad7d9fab83b3bc 224.07MB / 224.07MB 1.6s done
+#9 sha256:61803e51d3791410bd61857ddb7d0bd21a7322b7b464814be2f2ed86f45f6a8b 212.33MB / 212.33MB 1.6s done
+#9 sha256:db1d5603818e4025d8c8e4b5578914535e7e3466d860768e69f957f49fc5fac8 64.43MB / 64.43MB 0.4s done
+#9 sha256:1e6e7ca511b93bafc42241ad75a24d3a61d0ff7191dfcd2337b8c61b142d978b 48.53MB / 48.53MB 0.2s done
+#9 extracting sha256:1e6e7ca511b93bafc42241ad75a24d3a61d0ff7191dfcd2337b8c61b142d978b
+#9 sha256:bdae095a5e1967682906bd4de72089b39695c9f840e0639c2cae2c959288ec67 23.87MB / 23.87MB 0.2s done
+#9 extracting sha256:1e6e7ca511b93bafc42241ad75a24d3a61d0ff7191dfcd2337b8c61b142d978b 1.8s done
+#9 DONE 2.2s
+
+#10 [stage-1 2/7] RUN apt-get update     && apt-get install -y --no-install-recommends ca-certificates curl     && rm -rf /var/lib/apt/lists/*     && groupadd --gid 10001 opensentinel     && useradd --uid 10001 --gid 10001 --shell /usr/sbin/nologin --create-home opensentinel
+#10 0.080 Get:1 http://deb.debian.org/debian bookworm InRelease [151 kB]
+#10 0.091 Get:2 http://deb.debian.org/debian bookworm-updates InRelease [55.4 kB]
+#10 0.091 Get:3 http://deb.debian.org/debian-security bookworm-security InRelease [34.8 kB]
+#10 0.158 Get:4 http://deb.debian.org/debian bookworm/main amd64 Packages [8790 kB]
+#10 0.223 Get:5 http://deb.debian.org/debian bookworm-updates/main amd64 Packages [6924 B]
+#10 0.280 Get:6 http://deb.debian.org/debian-security bookworm-security/main amd64 Packages [392 kB]
+#10 ...
+
+#9 [builder 1/4] FROM docker.io/library/rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
+#9 extracting sha256:bdae095a5e1967682906bd4de72089b39695c9f840e0639c2cae2c959288ec67 0.3s done
+#9 DONE 2.5s
+
+#9 [builder 1/4] FROM docker.io/library/rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
+#9 extracting sha256:db1d5603818e4025d8c8e4b5578914535e7e3466d860768e69f957f49fc5fac8
+#9 extracting sha256:db1d5603818e4025d8c8e4b5578914535e7e3466d860768e69f957f49fc5fac8 1.2s done
+#9 extracting sha256:61803e51d3791410bd61857ddb7d0bd21a7322b7b464814be2f2ed86f45f6a8b
+#9 extracting sha256:61803e51d3791410bd61857ddb7d0bd21a7322b7b464814be2f2ed86f45f6a8b 3.7s done
+#9 extracting sha256:288ecf7056b68ee304729f9b3b50ff20e66978f5aad5584e50ad7d9fab83b3bc
+#9 ...
+
+#10 [stage-1 2/7] RUN apt-get update     && apt-get install -y --no-install-recommends ca-certificates curl     && rm -rf /var/lib/apt/lists/*     && groupadd --gid 10001 opensentinel     && useradd --uid 10001 --gid 10001 --shell /usr/sbin/nologin --create-home opensentinel
+#10 1.242 Fetched 9430 kB in 1s (8075 kB/s)
+#10 1.242 Reading package lists...
+#10 1.899 Reading package lists...
+#10 2.583 Building dependency tree...
+#10 2.741 Reading state information...
+#10 2.938 The following additional packages will be installed:
+#10 2.938   libbrotli1 libcurl4 libgssapi-krb5-2 libk5crypto3 libkeyutils1 libkrb5-3
+#10 2.939   libkrb5support0 libldap-2.5-0 libnghttp2-14 libpsl5 librtmp1 libsasl2-2
+#10 2.940   libsasl2-modules-db libssh2-1 libssl3 openssl
+#10 2.942 Suggested packages:
+#10 2.942   krb5-doc krb5-user
+#10 2.942 Recommended packages:
+#10 2.942   krb5-locales libldap-common publicsuffix libsasl2-modules
+#10 3.059 The following NEW packages will be installed:
+#10 3.059   ca-certificates curl libbrotli1 libcurl4 libgssapi-krb5-2 libk5crypto3
+#10 3.060   libkeyutils1 libkrb5-3 libkrb5support0 libldap-2.5-0 libnghttp2-14 libpsl5
+#10 3.060   librtmp1 libsasl2-2 libsasl2-modules-db libssh2-1 libssl3 openssl
+#10 3.112 0 upgraded, 18 newly installed, 0 to remove and 16 not upgraded.
+#10 3.112 Need to get 5846 kB of archives.
+#10 3.112 After this operation, 14.8 MB of additional disk space will be used.
+#10 3.112 Get:1 http://deb.debian.org/debian-security bookworm-security/main amd64 libssl3 amd64 3.0.22-1~deb12u2 [2040 kB]
+#10 3.122 Get:2 http://deb.debian.org/debian-security bookworm-security/main amd64 openssl amd64 3.0.22-1~deb12u2 [1442 kB]
+#10 3.126 Get:3 http://deb.debian.org/debian-security bookworm-security/main amd64 ca-certificates all 20250419~deb12u2 [161 kB]
+#10 3.127 Get:4 http://deb.debian.org/debian-security bookworm-security/main amd64 libbrotli1 amd64 1.0.9-2+deb12u1 [275 kB]
+#10 3.127 Get:5 http://deb.debian.org/debian bookworm/main amd64 libkrb5support0 amd64 1.20.1-2+deb12u5 [33.2 kB]
+#10 3.128 Get:6 http://deb.debian.org/debian bookworm/main amd64 libk5crypto3 amd64 1.20.1-2+deb12u5 [79.7 kB]
+#10 3.128 Get:7 http://deb.debian.org/debian bookworm/main amd64 libkeyutils1 amd64 1.6.3-2 [8808 B]
+#10 3.129 Get:8 http://deb.debian.org/debian bookworm/main amd64 libkrb5-3 amd64 1.20.1-2+deb12u5 [332 kB]
+#10 3.131 Get:9 http://deb.debian.org/debian bookworm/main amd64 libgssapi-krb5-2 amd64 1.20.1-2+deb12u5 [135 kB]
+#10 3.132 Get:10 http://deb.debian.org/debian-security bookworm-security/main amd64 libsasl2-modules-db amd64 2.1.28+dfsg-10+deb12u1 [20.5 kB]
+#10 3.132 Get:11 http://deb.debian.org/debian-security bookworm-security/main amd64 libsasl2-2 amd64 2.1.28+dfsg-10+deb12u1 [59.9 kB]
+#10 3.133 Get:12 http://deb.debian.org/debian bookworm/main amd64 libldap-2.5-0 amd64 2.5.13+dfsg-5 [183 kB]
+#10 3.134 Get:13 http://deb.debian.org/debian bookworm/main amd64 libnghttp2-14 amd64 1.52.0-1+deb12u3 [72.4 kB]
+#10 3.135 Get:14 http://deb.debian.org/debian bookworm/main amd64 libpsl5 amd64 0.21.2-1 [58.7 kB]
+#10 3.135 Get:15 http://deb.debian.org/debian bookworm/main amd64 librtmp1 amd64 2.4+20151223.gitfa8646d.1-2+b2 [60.8 kB]
+#10 3.135 Get:16 http://deb.debian.org/debian-security bookworm-security/main amd64 libssh2-1 amd64 1.10.0-3+deb12u1 [176 kB]
+#10 3.136 Get:17 http://deb.debian.org/debian bookworm/main amd64 libcurl4 amd64 7.88.1-10+deb12u15 [392 kB]
+#10 3.137 Get:18 http://deb.debian.org/debian bookworm/main amd64 curl amd64 7.88.1-10+deb12u15 [316 kB]
+#10 3.268 debconf: delaying package configuration, since apt-utils is not installed
+#10 3.298 Fetched 5846 kB in 0s (86.0 MB/s)
+#10 3.317 Selecting previously unselected package libssl3:amd64.
+#10 3.317 (Reading database ... 
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 6096 files and directories currently installed.)
+#10 3.323 Preparing to unpack .../00-libssl3_3.0.22-1~deb12u2_amd64.deb ...
+#10 3.327 Unpacking libssl3:amd64 (3.0.22-1~deb12u2) ...
+#10 3.481 Selecting previously unselected package openssl.
+#10 3.483 Preparing to unpack .../01-openssl_3.0.22-1~deb12u2_amd64.deb ...
+#10 3.484 Unpacking openssl (3.0.22-1~deb12u2) ...
+#10 3.595 Selecting previously unselected package ca-certificates.
+#10 3.597 Preparing to unpack .../02-ca-certificates_20250419~deb12u2_all.deb ...
+#10 3.599 Unpacking ca-certificates (20250419~deb12u2) ...
+#10 3.637 Selecting previously unselected package libbrotli1:amd64.
+#10 3.639 Preparing to unpack .../03-libbrotli1_1.0.9-2+deb12u1_amd64.deb ...
+#10 3.640 Unpacking libbrotli1:amd64 (1.0.9-2+deb12u1) ...
+#10 3.681 Selecting previously unselected package libkrb5support0:amd64.
+#10 3.683 Preparing to unpack .../04-libkrb5support0_1.20.1-2+deb12u5_amd64.deb ...
+#10 3.684 Unpacking libkrb5support0:amd64 (1.20.1-2+deb12u5) ...
+#10 3.704 Selecting previously unselected package libk5crypto3:amd64.
+#10 3.706 Preparing to unpack .../05-libk5crypto3_1.20.1-2+deb12u5_amd64.deb ...
+#10 3.707 Unpacking libk5crypto3:amd64 (1.20.1-2+deb12u5) ...
+#10 3.730 Selecting previously unselected package libkeyutils1:amd64.
+#10 3.732 Preparing to unpack .../06-libkeyutils1_1.6.3-2_amd64.deb ...
+#10 3.733 Unpacking libkeyutils1:amd64 (1.6.3-2) ...
+#10 3.750 Selecting previously unselected package libkrb5-3:amd64.
+#10 3.752 Preparing to unpack .../07-libkrb5-3_1.20.1-2+deb12u5_amd64.deb ...
+#10 3.753 Unpacking libkrb5-3:amd64 (1.20.1-2+deb12u5) ...
+#10 3.793 Selecting previously unselected package libgssapi-krb5-2:amd64.
+#10 3.795 Preparing to unpack .../08-libgssapi-krb5-2_1.20.1-2+deb12u5_amd64.deb ...
+#10 3.796 Unpacking libgssapi-krb5-2:amd64 (1.20.1-2+deb12u5) ...
+#10 3.825 Selecting previously unselected package libsasl2-modules-db:amd64.
+#10 3.826 Preparing to unpack .../09-libsasl2-modules-db_2.1.28+dfsg-10+deb12u1_amd64.deb ...
+#10 3.827 Unpacking libsasl2-modules-db:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#10 3.846 Selecting previously unselected package libsasl2-2:amd64.
+#10 3.848 Preparing to unpack .../10-libsasl2-2_2.1.28+dfsg-10+deb12u1_amd64.deb ...
+#10 3.849 Unpacking libsasl2-2:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#10 3.873 Selecting previously unselected package libldap-2.5-0:amd64.
+#10 3.875 Preparing to unpack .../11-libldap-2.5-0_2.5.13+dfsg-5_amd64.deb ...
+#10 3.876 Unpacking libldap-2.5-0:amd64 (2.5.13+dfsg-5) ...
+#10 3.911 Selecting previously unselected package libnghttp2-14:amd64.
+#10 3.913 Preparing to unpack .../12-libnghttp2-14_1.52.0-1+deb12u3_amd64.deb ...
+#10 3.913 Unpacking libnghttp2-14:amd64 (1.52.0-1+deb12u3) ...
+#10 3.935 Selecting previously unselected package libpsl5:amd64.
+#10 3.937 Preparing to unpack .../13-libpsl5_0.21.2-1_amd64.deb ...
+#10 3.938 Unpacking libpsl5:amd64 (0.21.2-1) ...
+#10 3.961 Selecting previously unselected package librtmp1:amd64.
+#10 3.962 Preparing to unpack .../14-librtmp1_2.4+20151223.gitfa8646d.1-2+b2_amd64.deb ...
+#10 3.963 Unpacking librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2+b2) ...
+#10 3.986 Selecting previously unselected package libssh2-1:amd64.
+#10 3.987 Preparing to unpack .../15-libssh2-1_1.10.0-3+deb12u1_amd64.deb ...
+#10 3.989 Unpacking libssh2-1:amd64 (1.10.0-3+deb12u1) ...
+#10 4.021 Selecting previously unselected package libcurl4:amd64.
+#10 4.023 Preparing to unpack .../16-libcurl4_7.88.1-10+deb12u15_amd64.deb ...
+#10 4.025 Unpacking libcurl4:amd64 (7.88.1-10+deb12u15) ...
+#10 4.066 Selecting previously unselected package curl.
+#10 4.068 Preparing to unpack .../17-curl_7.88.1-10+deb12u15_amd64.deb ...
+#10 4.069 Unpacking curl (7.88.1-10+deb12u15) ...
+#10 4.112 Setting up libkeyutils1:amd64 (1.6.3-2) ...
+#10 4.115 Setting up libpsl5:amd64 (0.21.2-1) ...
+#10 4.118 Setting up libbrotli1:amd64 (1.0.9-2+deb12u1) ...
+#10 4.121 Setting up libssl3:amd64 (3.0.22-1~deb12u2) ...
+#10 4.124 Setting up libnghttp2-14:amd64 (1.52.0-1+deb12u3) ...
+#10 4.126 Setting up libkrb5support0:amd64 (1.20.1-2+deb12u5) ...
+#10 4.129 Setting up libsasl2-modules-db:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#10 4.132 Setting up librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2+b2) ...
+#10 4.135 Setting up libk5crypto3:amd64 (1.20.1-2+deb12u5) ...
+#10 4.137 Setting up libsasl2-2:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#10 4.140 Setting up libssh2-1:amd64 (1.10.0-3+deb12u1) ...
+#10 4.143 Setting up libkrb5-3:amd64 (1.20.1-2+deb12u5) ...
+#10 4.145 Setting up openssl (3.0.22-1~deb12u2) ...
+#10 4.150 Setting up libldap-2.5-0:amd64 (2.5.13+dfsg-5) ...
+#10 4.153 Setting up ca-certificates (20250419~deb12u2) ...
+#10 4.241 debconf: unable to initialize frontend: Dialog
+#10 4.241 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#10 4.241 debconf: falling back to frontend: Readline
+#10 4.241 debconf: unable to initialize frontend: Readline
+#10 4.241 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.36.0 /usr/local/share/perl/5.36.0 /usr/lib/x86_64-linux-gnu/perl5/5.36 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.36 /usr/share/perl/5.36 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#10 4.241 debconf: falling back to frontend: Teletype
+#10 4.797 Updating certificates in /etc/ssl/certs...
+#10 5.532 148 added, 0 removed; done.
+#10 5.550 Setting up libgssapi-krb5-2:amd64 (1.20.1-2+deb12u5) ...
+#10 5.556 Setting up libcurl4:amd64 (7.88.1-10+deb12u15) ...
+#10 5.558 Setting up curl (7.88.1-10+deb12u15) ...
+#10 5.561 Processing triggers for libc-bin (2.36-9+deb12u14) ...
+#10 5.572 Processing triggers for ca-certificates (20250419~deb12u2) ...
+#10 5.576 Updating certificates in /etc/ssl/certs...
+#10 6.145 0 added, 0 removed; done.
+#10 6.145 Running hooks in /etc/ca-certificates/update.d...
+#10 6.148 done.
+#10 ...
+
+#9 [builder 1/4] FROM docker.io/library/rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
+#9 extracting sha256:288ecf7056b68ee304729f9b3b50ff20e66978f5aad5584e50ad7d9fab83b3bc 3.1s done
+#9 DONE 10.4s
+
+#11 [builder 2/4] WORKDIR /usr/src/opensentinel-server
+#11 ...
+
+#10 [stage-1 2/7] RUN apt-get update     && apt-get install -y --no-install-recommends ca-certificates curl     && rm -rf /var/lib/apt/lists/*     && groupadd --gid 10001 opensentinel     && useradd --uid 10001 --gid 10001 --shell /usr/sbin/nologin --create-home opensentinel
+#10 DONE 9.8s
+
+#12 [stage-1 3/7] WORKDIR /app/server
+#12 DONE 0.5s
+
+#11 [builder 2/4] WORKDIR /usr/src/opensentinel-server
+#11 DONE 1.6s
+
+#13 [builder 3/4] COPY server/ .
+#13 DONE 0.0s
+
+#14 [builder 4/4] RUN cargo build --release
+#14 0.094     Updating crates.io index
+#14 0.549      Locking 7 packages to highest compatible versions
+#14 0.552     Updating actix-http v3.21.0 -> v3.23.0
+#14 0.554     Updating form_urlencoded v1.2.2 -> v1.2.3
+#14 0.554       Adding hashify v0.3.2
+#14 0.554     Updating ort v2.0.0-rc.13 -> v2.0.0-rc.15
+#14 0.555     Updating ort-sys v2.0.0-rc.13 -> v2.0.0-rc.15
+#14 0.556     Updating serde_json v1.0.154 -> v1.0.157
+#14 0.556     Updating url v2.5.8 -> v2.5.9
+#14 0.570  Downloading crates ...
+#14 0.615   Downloaded zeroize v1.9.1
+#14 0.619   Downloaded actix-rt v2.15.0
+#14 0.621   Downloaded writeable v0.6.4
+#14 0.624   Downloaded zerovec-derive v0.11.6
+#14 0.626   Downloaded actix-utils v3.0.2
+#14 0.628   Downloaded aes v0.8.4
+#14 0.633   Downloaded utf8_iter v1.0.4
+#14 0.634   Downloaded actix-codec v0.5.4
+#14 0.637   Downloaded curve25519-dalek-derive v0.1.1
+#14 0.639   Downloaded digest v0.10.7
+#14 0.641   Downloaded ed25519 v2.2.3
+#14 0.645   Downloaded fnv v1.0.7
+#14 0.645   Downloaded futures-core v0.3.34
+#14 0.646   Downloaded actix-http v3.23.0
+#14 0.658   Downloaded env_logger v0.10.2
+#14 0.662   Downloaded const-oid v0.9.6
+#14 0.665   Downloaded zerotrie v0.2.5
+#14 0.670   Downloaded scopeguard v1.2.0
+#14 0.672   Downloaded openssl-probe v0.2.1
+#14 0.674   Downloaded try-lock v0.2.5
+#14 0.675   Downloaded universal-hash v0.5.1
+#14 0.676   Downloaded cc v1.9.0
+#14 0.682   Downloaded zerofrom-derive v0.1.8
+#14 0.683   Downloaded actix-cors v0.7.2
+#14 0.685   Downloaded atomic-waker v1.1.2
+#14 0.687   Downloaded actix-router v0.5.4
+#14 0.691   Downloaded base64 v0.22.1
+#14 0.695   Downloaded v_htmlescape v0.17.0
+#14 0.697   Downloaded zerofrom v0.1.8
+#14 0.698   Downloaded version_check v0.9.5
+#14 0.699   Downloaded yoke-derive v0.8.4
+#14 0.700   Downloaded aho-corasick v1.1.5
+#14 0.707   Downloaded base64ct v1.8.3
+#14 0.710   Downloaded yoke v0.8.3
+#14 0.712   Downloaded zstd-safe v8.2.0
+#14 0.715   Downloaded v_escape-base v0.1.0
+#14 0.717   Downloaded untrusted v0.9.0
+#14 0.718   Downloaded generic-array v0.14.7
+#14 0.720   Downloaded hex v0.4.3
+#14 0.722   Downloaded inout v0.1.4
+#14 0.723   Downloaded tokio-macros v2.7.2
+#14 0.724   Downloaded tower-layer v0.3.3
+#14 0.725   Downloaded unicode-xid v0.2.6
+#14 0.726   Downloaded http-range v0.1.6
+#14 0.727   Downloaded adler2 v2.0.1
+#14 0.728   Downloaded cpufeatures v0.3.1
+#14 0.730   Downloaded itoa v1.0.18
+#14 0.731   Downloaded thiserror-impl v2.0.21
+#14 0.732   Downloaded alloc-no-stdlib v3.0.0
+#14 0.734   Downloaded alloc-stdlib v0.3.0
+#14 0.735   Downloaded autocfg v1.5.1
+#14 0.736   Downloaded url v2.5.9
+#14 0.739   Downloaded actix-web-codegen v4.5.0
+#14 0.741   Downloaded block-buffer v0.10.4
+#14 0.742   Downloaded block-buffer v0.12.1
+#14 0.743   Downloaded ctr v0.9.2
+#14 0.745   Downloaded foreign-types v0.3.2
+#14 0.746   Downloaded futures-task v0.3.34
+#14 0.747   Downloaded local-waker v0.1.4
+#14 0.748   Downloaded serde_urlencoded v0.7.1
+#14 0.749   Downloaded stable_deref_trait v1.2.1
+#14 0.750   Downloaded aead v0.5.2
+#14 0.751   Downloaded foldhash v0.2.0
+#14 0.752   Downloaded idna_adapter v1.2.2
+#14 0.753   Downloaded lru-slab v0.1.3
+#14 0.754   Downloaded utf8-zero v0.8.1
+#14 0.755   Downloaded want v0.3.2
+#14 0.756   Downloaded bitflags v2.13.2
+#14 0.760   Downloaded flate2 v1.1.10
+#14 0.764   Downloaded ghash v0.5.1
+#14 0.765   Downloaded socks v0.3.4
+#14 0.767   Downloaded sync_wrapper v1.0.2
+#14 0.767   Downloaded time-core v0.1.9
+#14 0.769   Downloaded tower-service v0.3.3
+#14 0.769   Downloaded tokio-rustls v0.26.6
+#14 0.771   Downloaded actix-macros v0.2.5
+#14 0.773   Downloaded impl-more v0.3.10
+#14 0.774   Downloaded lock_api v0.4.14
+#14 0.775   Downloaded sha2 v0.11.1
+#14 0.778   Downloaded signature v2.2.0
+#14 0.779   Downloaded subtle v2.6.1
+#14 0.780   Downloaded tinystr v0.8.4
+#14 0.782   Downloaded unicase v2.10.0
+#14 0.783   Downloaded unicode-ident v1.0.27
+#14 0.786   Downloaded zstd v0.14.3
+#14 0.789   Downloaded cfg-if v1.0.5
+#14 0.790   Downloaded hmac-sha256 v1.1.15
+#14 0.791   Downloaded is-terminal v0.4.17
+#14 0.792   Downloaded semver v1.0.28
+#14 0.794   Downloaded serde_core v1.0.229
+#14 0.796   Downloaded smallvec v1.16.3
+#14 0.797   Downloaded time-macros v0.2.32
+#14 0.799   Downloaded http-body v1.1.0
+#14 0.800   Downloaded cfg_aliases v0.2.2
+#14 0.801   Downloaded crypto-common v0.1.7
+#14 0.802   Downloaded errno v0.3.14
+#14 0.803   Downloaded jobserver v0.1.35
+#14 0.805   Downloaded opaque-debug v0.3.1
+#14 0.806   Downloaded rand_pcg v0.10.2
+#14 0.807   Downloaded shlex v2.0.1
+#14 0.808   Downloaded simd-adler32 v0.3.10
+#14 0.810   Downloaded simdutf8 v0.1.5
+#14 0.812   Downloaded tracing-attributes v0.1.31
+#14 0.814   Downloaded futures-channel v0.3.34
+#14 0.816   Downloaded http-body-util v0.1.5
+#14 0.818   Downloaded httpdate v1.0.3
+#14 0.819   Downloaded humantime v2.4.0
+#14 0.820   Downloaded hyper-rustls v0.27.10
+#14 0.822   Downloaded libloading v0.9.0
+#14 0.824   Downloaded link-cplusplus v1.0.12
+#14 0.825   Downloaded litemap v0.8.3
+#14 0.827   Downloaded num-integer v0.1.47
+#14 0.828   Downloaded pem-rfc7468 v1.0.0
+#14 0.830   Downloaded rand_core v0.6.4
+#14 0.831   Downloaded rand_core v0.10.1
+#14 0.832   Downloaded sha2 v0.10.9
+#14 0.834   Downloaded signal-hook-registry v1.4.8
+#14 0.835   Downloaded slab v0.4.12
+#14 0.837   Downloaded spki v0.7.3
+#14 0.838   Downloaded synstructure v0.14.0
+#14 0.839   Downloaded termcolor v1.4.1
+#14 0.840   Downloaded thiserror v2.0.21
+#14 0.845   Downloaded getrandom v0.2.17
+#14 0.847   Downloaded httparse v1.10.1
+#14 0.849   Downloaded hybrid-array v0.4.15
+#14 0.851   Downloaded ipnet v2.12.2
+#14 0.853   Downloaded language-tags v0.3.2
+#14 0.855   Downloaded once_cell v1.21.4
+#14 0.857   Downloaded parking_lot v0.12.5
+#14 0.859   Downloaded serde v1.0.229
+#14 0.862   Downloaded serde_derive v1.0.229
+#14 0.865   Downloaded socket2 v0.6.5
+#14 0.866   Downloaded tinyvec v1.13.3
+#14 0.870   Downloaded tracing-core v0.1.36
+#14 0.872   Downloaded zmij v1.0.23
+#14 0.874   Downloaded bytes v1.12.1
+#14 0.877   Downloaded form_urlencoded v1.2.3
+#14 0.878   Downloaded getrandom v0.4.3
+#14 0.881   Downloaded icu_locale_core v2.3.0
+#14 0.886   Downloaded icu_normalizer_data v2.3.0
+#14 0.888   Downloaded icu_provider v2.3.1
+#14 0.890   Downloaded log v0.4.34
+#14 0.893   Downloaded matrixmultiply v0.3.11
+#14 0.895   Downloaded num-complex v0.4.6
+#14 0.897   Downloaded ort-sys v2.0.0-rc.15
+#14 0.899   Downloaded parking_lot_core v0.9.12
+#14 0.901   Downloaded typenum v1.20.1
+#14 0.904   Downloaded unicode-segmentation v1.13.3
+#14 0.907   Downloaded byteorder v1.5.0
+#14 0.908   Downloaded deranged v0.5.9
+#14 0.910   Downloaded equivalent v1.0.3
+#14 0.911   Downloaded percent-encoding v2.3.2
+#14 0.912   Downloaded tower v0.5.3
+#14 0.919   Downloaded webpki-root-certs v1.0.10
+#14 0.921   Downloaded actix-service v2.0.3
+#14 0.923   Downloaded chacha20 v0.10.2
+#14 0.925   Downloaded core_detect v1.0.0
+#14 0.927   Downloaded hashify v0.3.2
+#14 0.929   Downloaded http v0.2.12
+#14 0.932   Downloaded http v1.5.0
+#14 0.935   Downloaded icu_collections v2.3.0
+#14 0.940   Downloaded icu_properties v2.3.0
+#14 0.943   Downloaded indexmap v2.14.2
+#14 0.946   Downloaded rand v0.10.3
+#14 0.950   Downloaded rustc_version v0.4.1
+#14 0.951   Downloaded bytestring v1.5.1
+#14 0.952   Downloaded cpufeatures v0.2.17
+#14 0.954   Downloaded crypto-common v0.2.2
+#14 0.955   Downloaded futures-sink v0.3.34
+#14 0.956   Downloaded mime v0.3.17
+#14 0.957   Downloaded tokio-util v0.7.20
+#14 0.963   Downloaded tower-http v0.6.11
+#14 0.970   Downloaded futures-util v0.3.34
+#14 0.980   Downloaded idna v1.1.0
+#14 0.983   Downloaded serde_json v1.0.157
+#14 0.989   Downloaded h2 v0.3.27
+#14 0.994   Downloaded hashbrown v0.17.1
+#14 0.998   Downloaded hyper-util v0.1.21
+#14 1.003   Downloaded hyper v1.12.0
+#14 1.009   Downloaded icu_properties_data v2.3.0
+#14 1.018   Downloaded digest v0.11.3
+#14 1.020   Downloaded num-traits v0.2.19
+#14 1.022   Downloaded rustc-hash v2.1.3
+#14 1.023   Downloaded actix-server v2.10.0
+#14 1.026   Downloaded lzma-rust2 v0.15.8
+#14 1.032   Downloaded convert_case v0.10.0
+#14 1.034   Downloaded syn v2.0.119
+#14 1.042   Downloaded time v0.3.55
+#14 1.053   Downloaded syn v3.0.9
+#14 1.061   Downloaded potential_utf v0.1.6
+#14 1.062   Downloaded actix-files v0.7.4
+#14 1.065   Downloaded derive_more-impl v2.1.1
+#14 1.070   Downloaded find-msvc-tools v0.1.15
+#14 1.072   Downloaded foreign-types-shared v0.1.1
+#14 1.073   Downloaded pin-project-lite v0.2.17
+#14 1.077   Downloaded tracing v0.1.44
+#14 1.089   Downloaded num-conv v0.2.2
+#14 1.090   Downloaded pkg-config v0.3.34
+#14 1.092   Downloaded powerfmt v0.2.1
+#14 1.093   Downloaded const-oid v0.10.2
+#14 1.095   Downloaded multiversion_no_op v1.0.0
+#14 1.096   Downloaded native-tls v0.2.18
+#14 1.098   Downloaded cipher v0.4.4
+#14 1.099   Downloaded polyval v0.6.2
+#14 1.101   Downloaded rawpointer v0.2.1
+#14 1.101   Downloaded rustls-native-certs v0.8.5
+#14 1.103   Downloaded ureq-proto v0.6.5
+#14 1.106   Downloaded crc32fast v1.5.2
+#14 1.108   Downloaded displaydoc v0.2.7
+#14 1.110   Downloaded rustls-pki-types v1.15.1
+#14 1.112   Downloaded ryu v1.0.23
+#14 1.115   Downloaded ureq v3.4.2
+#14 1.120   Downloaded icu_normalizer v2.3.0
+#14 1.129   Downloaded aes-gcm v0.10.3
+#14 1.132   Downloaded der v0.8.2
+#14 1.137   Downloaded derive_more v2.1.1
+#14 1.146   Downloaded base64 v0.23.1
+#14 1.150   Downloaded pkcs8 v0.10.2
+#14 1.152   Downloaded regex-automata v0.4.18
+#14 1.164   Downloaded libc v0.2.191
+#14 1.197   Downloaded tokio v1.54.1
+#14 1.232   Downloaded ed25519-dalek v2.2.0
+#14 1.235   Downloaded memchr v2.8.3
+#14 1.239   Downloaded openssl-sys v0.9.117
+#14 1.244   Downloaded der v0.7.10
+#14 1.248   Downloaded proc-macro2 v1.0.107
+#14 1.250   Downloaded zerovec v0.11.8
+#14 1.255   Downloaded miniz_oxide v0.9.1
+#14 1.258   Downloaded quinn-udp v0.5.16
+#14 1.259   Downloaded rustls-webpki v0.103.16
+#14 1.262   Downloaded vcpkg v0.2.15
+#14 1.297   Downloaded mio v1.2.4
+#14 1.303   Downloaded regex-lite v0.1.9
+#14 1.305   Downloaded zlib-rs v0.6.8
+#14 1.310   Downloaded quinn v0.11.12
+#14 1.313   Downloaded quote v1.0.47
+#14 1.315   Downloaded mime_guess v2.0.5
+#14 1.317   Downloaded reqwest v0.12.28
+#14 1.321   Downloaded openssl-macros v0.1.1
+#14 1.322   Downloaded ort v2.0.0-rc.15
+#14 1.328   Downloaded quinn-proto v0.11.19
+#14 1.333   Downloaded brotli-decompressor v6.3.1
+#14 1.340   Downloaded rustversion v1.0.23
+#14 1.342   Downloaded ndarray v0.17.2
+#14 1.350   Downloaded actix-web v4.19.0
+#14 1.358   Downloaded curve25519-dalek v4.1.3
+#14 1.366   Downloaded openssl v0.10.81
+#14 1.374   Downloaded regex v1.13.1
+#14 1.378   Downloaded regex-syntax v0.8.11
+#14 1.384   Downloaded encoding_rs v0.8.42
+#14 1.393   Downloaded rustls v0.23.46
+#14 1.402   Downloaded brotli v9.1.1
+#14 1.415   Downloaded zstd-sys v2.1.2+zstd.1.5.7
+#14 1.429   Downloaded ring v0.17.14
+#14 1.533    Compiling libc v0.2.191
+#14 1.533    Compiling proc-macro2 v1.0.107
+#14 1.533    Compiling quote v1.0.47
+#14 1.533    Compiling unicode-ident v1.0.27
+#14 1.608    Compiling cfg-if v1.0.5
+#14 1.641    Compiling shlex v2.0.1
+#14 1.694    Compiling find-msvc-tools v0.1.15
+#14 1.763    Compiling pin-project-lite v0.2.17
+#14 1.810    Compiling smallvec v1.16.3
+#14 2.032    Compiling bytes v1.12.1
+#14 2.625    Compiling syn v3.0.9
+#14 2.992    Compiling syn v2.0.119
+#14 3.052    Compiling jobserver v0.1.35
+#14 3.095    Compiling log v0.4.34
+#14 3.286    Compiling cc v1.9.0
+#14 3.343    Compiling pkg-config v0.3.34
+#14 3.820    Compiling typenum v1.20.1
+#14 4.797    Compiling getrandom v0.2.17
+#14 4.970    Compiling parking_lot_core v0.9.12
+#14 5.089    Compiling scopeguard v1.2.0
+#14 5.145    Compiling futures-core v0.3.34
+#14 5.273    Compiling lock_api v0.4.14
+#14 5.494    Compiling errno v0.3.14
+#14 5.573    Compiling stable_deref_trait v1.2.1
+#14 5.604    Compiling version_check v0.9.5
+#14 5.609    Compiling signal-hook-registry v1.4.8
+#14 5.836    Compiling generic-array v0.14.7
+#14 5.914    Compiling parking_lot v0.12.5
+#14 6.019    Compiling mio v1.2.4
+#14 6.731    Compiling synstructure v0.14.0
+#14 6.939    Compiling socket2 v0.6.5
+#14 7.290    Compiling itoa v1.0.18
+#14 7.522    Compiling once_cell v1.21.4
+#14 7.897    Compiling zerofrom-derive v0.1.8
+#14 7.971    Compiling yoke-derive v0.8.4
+#14 8.263    Compiling tokio-macros v2.7.2
+#14 8.395    Compiling zerovec-derive v0.11.6
+#14 8.743    Compiling tokio v1.54.1
+#14 8.907    Compiling displaydoc v0.2.7
+#14 8.970    Compiling zerofrom v0.1.8
+#14 9.051    Compiling yoke v0.8.3
+#14 9.213    Compiling serde_core v1.0.229
+#14 9.351    Compiling slab v0.4.12
+#14 9.356    Compiling zerovec v0.11.8
+#14 9.454    Compiling tracing-attributes v0.1.31
+#14 9.496    Compiling tracing-core v0.1.36
+#14 10.06    Compiling rand_core v0.6.4
+#14 10.55    Compiling tracing v0.1.44
+#14 10.67    Compiling crypto-common v0.1.7
+#14 10.74    Compiling tinystr v0.8.4
+#14 10.91    Compiling futures-task v0.3.34
+#14 10.92    Compiling vcpkg v0.2.15
+#14 10.96    Compiling litemap v0.8.3
+#14 11.03    Compiling writeable v0.6.4
+#14 11.13    Compiling futures-util v0.3.34
+#14 11.30    Compiling icu_locale_core v2.3.0
+#14 11.54    Compiling openssl-sys v0.9.117
+#14 11.91    Compiling potential_utf v0.1.6
+#14 12.03    Compiling zerotrie v0.2.5
+#14 12.47    Compiling utf8_iter v1.0.4
+#14 12.58    Compiling icu_properties_data v2.3.0
+#14 12.69    Compiling memchr v2.8.3
+#14 13.45    Compiling percent-encoding v2.3.2
+#14 13.67    Compiling icu_normalizer_data v2.3.0
+#14 13.78    Compiling icu_collections v2.3.0
+#14 14.08    Compiling icu_provider v2.3.1
+#14 14.58    Compiling subtle v2.6.1
+#14 14.70    Compiling httparse v1.10.1
+#14 14.71    Compiling autocfg v1.5.1
+#14 15.05    Compiling zstd-sys v2.1.2+zstd.1.5.7
+#14 15.06    Compiling rustversion v1.0.23
+#14 15.12    Compiling zeroize v1.9.1
+#14 15.29    Compiling icu_normalizer v2.3.0
+#14 16.72    Compiling icu_properties v2.3.0
+#14 18.57    Compiling ring v0.17.14
+#14 18.75    Compiling foreign-types-shared v0.1.1
+#14 18.98    Compiling openssl v0.10.81
+#14 19.10    Compiling serde v1.0.229
+#14 19.26    Compiling foreign-types v0.3.2
+#14 19.30    Compiling idna_adapter v1.2.2
+#14 20.36    Compiling form_urlencoded v1.2.3
+#14 20.60    Compiling openssl-macros v0.1.1
+#14 20.78    Compiling serde_derive v1.0.229
+#14 21.65    Compiling http v1.5.0
+#14 23.94    Compiling cpufeatures v0.2.17
+#14 23.98    Compiling bitflags v2.13.2
+#14 24.06    Compiling alloc-no-stdlib v3.0.0
+#14 24.13    Compiling zstd-safe v8.2.0
+#14 24.14    Compiling zmij v1.0.23
+#14 24.29    Compiling futures-sink v0.3.34
+#14 24.35    Compiling crc32fast v1.5.2
+#14 24.56    Compiling unicode-segmentation v1.13.3
+#14 24.65    Compiling base64ct v1.8.3
+#14 24.90    Compiling fnv v1.0.7
+#14 24.95    Compiling native-tls v0.2.18
+#14 24.96    Compiling http v0.2.12
+#14 25.06    Compiling convert_case v0.10.0
+#14 25.28    Compiling pem-rfc7468 v1.0.0
+#14 25.53    Compiling tokio-util v0.7.20
+#14 26.98    Compiling alloc-stdlib v0.3.0
+#14 28.79    Compiling http-body v1.1.0
+#14 29.42    Compiling encoding_rs v0.8.42
+#14 29.52    Compiling idna v1.1.0
+#14 31.39    Compiling rustls-pki-types v1.15.1
+#14 31.82    Compiling num-traits v0.2.19
+#14 31.92    Compiling unicode-xid v0.2.6
+#14 31.98    Compiling byteorder v1.5.0
+#14 32.20    Compiling base64 v0.23.1
+#14 32.27    Compiling equivalent v1.0.3
+#14 32.32    Compiling untrusted v0.9.0
+#14 32.40    Compiling hashbrown v0.17.1
+#14 32.49    Compiling adler2 v2.0.1
+#14 32.52    Compiling serde_json v1.0.157
+#14 32.61    Compiling simd-adler32 v0.3.10
+#14 32.65    Compiling openssl-probe v0.2.1
+#14 33.20    Compiling indexmap v2.14.2
+#14 33.41    Compiling miniz_oxide v0.9.1
+#14 33.90    Compiling ureq-proto v0.6.5
+#14 34.68    Compiling socks v0.3.4
+#14 34.90    Compiling derive_more-impl v2.1.1
+#14 35.39    Compiling webpki-root-certs v1.0.10
+#14 36.03    Compiling url v2.5.9
+#14 37.75    Compiling brotli-decompressor v6.3.1
+#14 39.63    Compiling der v0.8.2
+#14 39.64    Compiling bytestring v1.5.1
+#14 39.76    Compiling actix-service v2.0.3
+#14 40.31    Compiling rustls v0.23.46
+#14 40.39    Compiling ryu v1.0.23
+#14 40.67    Compiling multiversion_no_op v1.0.0
+#14 40.78    Compiling mime v0.3.17
+#14 41.08    Compiling regex-lite v0.1.9
+#14 41.29    Compiling try-lock v0.2.5
+#14 41.36    Compiling utf8-zero v0.8.1
+#14 41.46    Compiling core_detect v1.0.0
+#14 41.60    Compiling semver v1.0.28
+#14 41.86    Compiling local-waker v0.1.4
+#14 41.98    Compiling simdutf8 v0.1.5
+#14 42.04    Compiling tower-service v0.3.3
+#14 42.09    Compiling ureq v3.4.2
+#14 43.94    Compiling actix-utils v3.0.2
+#14 44.04    Compiling rustc_version v0.4.1
+#14 44.27    Compiling actix-router v0.5.4
+#14 44.91    Compiling want v0.3.2
+#14 44.95    Compiling serde_urlencoded v0.7.1
+#14 45.04    Compiling flate2 v1.1.10
+#14 45.64    Compiling brotli v9.1.1
+#14 48.15    Compiling derive_more v2.1.1
+#14 48.22    Compiling rustls-webpki v0.103.16
+#14 49.26    Compiling h2 v0.3.27
+#14 51.11    Compiling actix-codec v0.5.4
+#14 51.40    Compiling matrixmultiply v0.3.11
+#14 51.50    Compiling actix-rt v2.15.0
+#14 51.51    Compiling inout v0.1.4
+#14 51.59    Compiling block-buffer v0.10.4
+#14 51.69    Compiling hashify v0.3.2
+#14 53.07    Compiling hybrid-array v0.4.15
+#14 55.13    Compiling lzma-rust2 v0.15.8
+#14 55.74    Compiling hmac-sha256 v1.1.15
+#14 55.87    Compiling language-tags v0.3.2
+#14 56.85    Compiling httpdate v1.0.3
+#14 57.18    Compiling impl-more v0.3.10
+#14 57.24    Compiling num-conv v0.2.2
+#14 57.37    Compiling powerfmt v0.2.1
+#14 57.52    Compiling foldhash v0.2.0
+#14 57.62    Compiling unicase v2.10.0
+#14 57.72    Compiling time-core v0.1.9
+#14 57.76    Compiling atomic-waker v1.1.2
+#14 57.83    Compiling deranged v0.5.9
+#14 57.90    Compiling hyper v1.12.0
+#14 59.07    Compiling mime_guess v2.0.5
+#14 59.20    Compiling time v0.3.55
+#14 59.45    Compiling ort-sys v2.0.0-rc.15
+#14 61.49    Compiling actix-server v2.10.0
+#14 61.72    Compiling digest v0.10.7
+#14 61.90    Compiling cipher v0.4.4
+#14 62.12    Compiling actix-web-codegen v4.5.0
+#14 62.69    Compiling curve25519-dalek v4.1.3
+#14 62.82    Compiling universal-hash v0.5.1
+#14 62.89    Compiling aho-corasick v1.1.5
+#14 68.62    Compiling actix-macros v0.2.5
+#14 68.85    Compiling link-cplusplus v1.0.12
+#14 68.98    Compiling futures-channel v0.3.34
+#14 69.20    Compiling sync_wrapper v1.0.2
+#14 69.63    Compiling zstd v0.14.3
+#14 69.94    Compiling actix-http v3.23.0
+#14 70.02    Compiling rand_core v0.10.1
+#14 70.15    Compiling cpufeatures v0.3.1
+#14 70.16    Compiling opaque-debug v0.3.1
+#14 70.18    Compiling tower-layer v0.3.3
+#14 70.19    Compiling getrandom v0.4.3
+#14 70.31    Compiling regex-syntax v0.8.11
+#14 70.35    Compiling rawpointer v0.2.1
+#14 70.40    Compiling ipnet v2.12.2
+#14 71.76    Compiling hyper-util v0.1.21
+#14 74.85    Compiling actix-web v4.19.0
+#14 78.21    Compiling regex-automata v0.4.18
+#14 86.39    Compiling tower v0.5.3
+#14 87.05    Compiling polyval v0.6.2
+#14 87.28    Compiling rustls-native-certs v0.8.5
+#14 88.28    Compiling tokio-rustls v0.26.6
+#14 88.55    Compiling crypto-common v0.2.2
+#14 88.94    Compiling block-buffer v0.12.1
+#14 89.07    Compiling num-integer v0.1.47
+#14 89.63    Compiling num-complex v0.4.6
+#14 90.02    Compiling curve25519-dalek-derive v0.1.1
+#14 90.29    Compiling signature v2.2.0
+#14 90.38    Compiling v_escape-base v0.1.0
+#14 90.44    Compiling const-oid v0.10.2
+#14 90.53    Compiling v_htmlescape v0.17.0
+#14 90.70    Compiling digest v0.11.3
+#14 91.14    Compiling ed25519 v2.2.3
+#14 92.19    Compiling ndarray v0.17.2
+#14 92.64    Compiling hyper-rustls v0.27.10
+#14 92.68    Compiling ghash v0.5.1
+#14 92.94    Compiling tower-http v0.6.11
+#14 93.34    Compiling regex v1.13.1
+#14 93.59    Compiling chacha20 v0.10.2
+#14 93.87    Compiling aes v0.8.4
+#14 94.65    Compiling ctr v0.9.2
+#14 94.80    Compiling sha2 v0.10.9
+#14 94.93    Compiling http-body-util v0.1.5
+#14 95.05    Compiling aead v0.5.2
+#14 95.16    Compiling is-terminal v0.4.17
+#14 95.21    Compiling opensentinel-server v1.2.0 (/usr/src/opensentinel-server)
+#14 95.22    Compiling humantime v2.4.0
+#14 95.37    Compiling http-range v0.1.6
+#14 95.62    Compiling base64 v0.22.1
+#14 95.62    Compiling termcolor v1.4.1
+#14 96.08    Compiling reqwest v0.12.28
+#14 96.13    Compiling env_logger v0.10.2
+#14 96.83    Compiling actix-files v0.7.4
+#14 97.94    Compiling aes-gcm v0.10.3
+#14 98.08    Compiling ed25519-dalek v2.2.0
+#14 98.43    Compiling rand v0.10.3
+#14 99.03    Compiling ort v2.0.0-rc.15
+#14 99.28    Compiling sha2 v0.11.1
+#14 101.5    Compiling actix-cors v0.7.2
+#14 101.8    Compiling hex v0.4.3
+#14 116.7 error: linking with `cc` failed: exit status: 1
+#14 116.7   |
+#14 116.7   = note:  "cc" "-m64" "/usr/src/opensentinel-server/target/release/build/opensentinel-server/468067e30946d1ff/out/rustcMRJrUl/symbols.o" "<17 object files omitted>" "-Wl,--as-needed" "-Wl,-Bdynamic" "-lstdc++" "-Wl,-Bstatic" "/usr/src/opensentinel-server/target/release/build/env_logger/ef8068fadf4cd584/out/libenv_logger-ef8068fadf4cd584.rlib" "/usr/src/opensentinel-server/target/release/build/termcolor/d1e8804755dbdd13/out/libtermcolor-d1e8804755dbdd13.rlib" "/usr/src/opensentinel-server/target/release/build/is-terminal/1ec3ca2d7d277ebe/out/libis_terminal-1ec3ca2d7d277ebe.rlib" "/usr/src/opensentinel-server/target/release/build/humantime/8e2893b044c72d38/out/libhumantime-8e2893b044c72d38.rlib" "/usr/src/opensentinel-server/target/release/build/regex/fc7300c67bd74399/out/libregex-fc7300c67bd74399.rlib" "/usr/src/opensentinel-server/target/release/build/regex-automata/a611d87626fbf908/out/libregex_automata-a611d87626fbf908.rlib" "/usr/src/opensentinel-server/target/release/build/aho-corasick/6d5f0b02dd8d17be/out/libaho_corasick-6d5f0b02dd8d17be.rlib" "/usr/src/opensentinel-server/target/release/build/regex-syntax/998856423b5a2e0a/out/libregex_syntax-998856423b5a2e0a.rlib" "/usr/src/opensentinel-server/target/release/build/rand/434843b727123754/out/librand-434843b727123754.rlib" "/usr/src/opensentinel-server/target/release/build/getrandom/201cec1bb4f45670/out/libgetrandom-201cec1bb4f45670.rlib" "/usr/src/opensentinel-server/target/release/build/chacha20/e72a00c193a6583d/out/libchacha20-e72a00c193a6583d.rlib" "/usr/src/opensentinel-server/target/release/build/rand_core/135403ffcba068f6/out/librand_core-135403ffcba068f6.rlib" "/usr/src/opensentinel-server/target/release/build/hex/4398d352f54fa28f/out/libhex-4398d352f54fa28f.rlib" "/usr/src/opensentinel-server/target/release/build/reqwest/c7ca6f8f4759122b/out/libreqwest-c7ca6f8f4759122b.rlib" "/usr/src/opensentinel-server/target/release/build/hyper-rustls/c3c7942ce442607c/out/libhyper_rustls-c3c7942ce442607c.rlib" "/usr/src/opensentinel-server/target/release/build/rustls-native-certs/a3fe2c608568650d/out/librustls_native_certs-a3fe2c608568650d.rlib" "/usr/src/opensentinel-server/target/release/build/openssl-probe/7581203c19e9b5a2/out/libopenssl_probe-7581203c19e9b5a2.rlib" "/usr/src/opensentinel-server/target/release/build/tokio-rustls/21c4798f87905c47/out/libtokio_rustls-21c4798f87905c47.rlib" "/usr/src/opensentinel-server/target/release/build/rustls/d2e57275a522b347/out/librustls-d2e57275a522b347.rlib" "/usr/src/opensentinel-server/target/release/build/rustls-webpki/ea0ca3176e3f67a2/out/libwebpki-ea0ca3176e3f67a2.rlib" "/usr/src/opensentinel-server/target/release/build/ring/c7b6cc450a864d88/out/libring-c7b6cc450a864d88.rlib" "/usr/src/opensentinel-server/target/release/build/untrusted/e20c89e64f80902b/out/libuntrusted-e20c89e64f80902b.rlib" "/usr/src/opensentinel-server/target/release/build/rustls-pki-types/b5351fe0b6a35555/out/librustls_pki_types-b5351fe0b6a35555.rlib" "/usr/src/opensentinel-server/target/release/build/tower-http/8102fe2b7aa99a27/out/libtower_http-8102fe2b7aa99a27.rlib" "/usr/src/opensentinel-server/target/release/build/tower/adef0c3528e8efeb/out/libtower-adef0c3528e8efeb.rlib" "/usr/src/opensentinel-server/target/release/build/tower-layer/4457287815a7712e/out/libtower_layer-4457287815a7712e.rlib" "/usr/src/opensentinel-server/target/release/build/hyper-util/cbcfcc07c78274fc/out/libhyper_util-cbcfcc07c78274fc.rlib" "/usr/src/opensentinel-server/target/release/build/base64/c7b8772caac4052a/out/libbase64-c7b8772caac4052a.rlib" "/usr/src/opensentinel-server/target/release/build/ipnet/ec1e982d91b14b02/out/libipnet-ec1e982d91b14b02.rlib" "/usr/src/opensentinel-server/target/release/build/futures-channel/7b4eafe11109c563/out/libfutures_channel-7b4eafe11109c563.rlib" "/usr/src/opensentinel-server/target/release/build/tower-service/da981fd7db585b71/out/libtower_service-da981fd7db585b71.rlib" "/usr/src/opensentinel-server/target/release/build/hyper/7d46a26c478d990f/out/libhyper-7d46a26c478d990f.rlib" "/usr/src/opensentinel-server/target/release/build/want/c94ccacc81b31ae8/out/libwant-c94ccacc81b31ae8.rlib" "/usr/src/opensentinel-server/target/release/build/try-lock/f1493cc1e5bc580f/out/libtry_lock-f1493cc1e5bc580f.rlib" "/usr/src/opensentinel-server/target/release/build/atomic-waker/29fad02c26efef8d/out/libatomic_waker-29fad02c26efef8d.rlib" "/usr/src/opensentinel-server/target/release/build/http-body-util/2d052cf44566f2dc/out/libhttp_body_util-2d052cf44566f2dc.rlib" "/usr/src/opensentinel-server/target/release/build/http-body/2defad28c4b9c0ea/out/libhttp_body-2defad28c4b9c0ea.rlib" "/usr/src/opensentinel-server/target/release/build/http/42d4bc5669788f98/out/libhttp-42d4bc5669788f98.rlib" "/usr/src/opensentinel-server/target/release/build/sync_wrapper/0e0be259f9437790/out/libsync_wrapper-0e0be259f9437790.rlib" "/usr/src/opensentinel-server/target/release/build/aes-gcm/499439469f0e7bab/out/libaes_gcm-499439469f0e7bab.rlib" "/usr/src/opensentinel-server/target/release/build/ctr/18c3eec57fd5a96c/out/libctr-18c3eec57fd5a96c.rlib" "/usr/src/opensentinel-server/target/release/build/ghash/bb03a5dbb4e72f39/out/libghash-bb03a5dbb4e72f39.rlib" "/usr/src/opensentinel-server/target/release/build/polyval/13447265c26147bd/out/libpolyval-13447265c26147bd.rlib" "/usr/src/opensentinel-server/target/release/build/opaque-debug/2d30cf21a0c7c172/out/libopaque_debug-2d30cf21a0c7c172.rlib" "/usr/src/opensentinel-server/target/release/build/universal-hash/8acc03b328663769/out/libuniversal_hash-8acc03b328663769.rlib" "/usr/src/opensentinel-server/target/release/build/aes/15ac6c7e0284a7ae/out/libaes-15ac6c7e0284a7ae.rlib" "/usr/src/opensentinel-server/target/release/build/cipher/b515f6ec7136f588/out/libcipher-b515f6ec7136f588.rlib" "/usr/src/opensentinel-server/target/release/build/inout/fdbc13142090b9e8/out/libinout-fdbc13142090b9e8.rlib" "/usr/src/opensentinel-server/target/release/build/aead/42c74a56c8013ea5/out/libaead-42c74a56c8013ea5.rlib" "/usr/src/opensentinel-server/target/release/build/actix-files/fde7388e4c5bd98f/out/libactix_files-fde7388e4c5bd98f.rlib" "/usr/src/opensentinel-server/target/release/build/http-range/9663fc8f90e7c6e9/out/libhttp_range-9663fc8f90e7c6e9.rlib" "/usr/src/opensentinel-server/target/release/build/v_htmlescape/f2d612137c0ac4bf/out/libv_htmlescape-f2d612137c0ac4bf.rlib" "/usr/src/opensentinel-server/target/release/build/v_escape-base/db5f3904ce2e5990/out/libv_escape_base-db5f3904ce2e5990.rlib" "/usr/src/opensentinel-server/target/release/build/mime_guess/b7697bce68fdc2c1/out/libmime_guess-b7697bce68fdc2c1.rlib" "/usr/src/opensentinel-server/target/release/build/unicase/4e8822626d2cd5c6/out/libunicase-4e8822626d2cd5c6.rlib" "/usr/src/opensentinel-server/target/release/build/actix-cors/c338e3ae2d3517bc/out/libactix_cors-c338e3ae2d3517bc.rlib" "/usr/src/opensentinel-server/target/release/build/ed25519-dalek/bfe2175ce5addddf/out/libed25519_dalek-bfe2175ce5addddf.rlib" "/usr/src/opensentinel-server/target/release/build/sha2/974e669298b53d87/out/libsha2-974e669298b53d87.rlib" "/usr/src/opensentinel-server/target/release/build/curve25519-dalek/1e54888b68172567/out/libcurve25519_dalek-1e54888b68172567.rlib" "/usr/src/opensentinel-server/target/release/build/cpufeatures/06f382d5afeb7cf1/out/libcpufeatures-06f382d5afeb7cf1.rlib" "/usr/src/opensentinel-server/target/release/build/zeroize/935fb78be29498eb/out/libzeroize-935fb78be29498eb.rlib" "/usr/src/opensentinel-server/target/release/build/subtle/bfff0efa2eacaeab/out/libsubtle-bfff0efa2eacaeab.rlib" "/usr/src/opensentinel-server/target/release/build/digest/a096aab31c8db84b/out/libdigest-a096aab31c8db84b.rlib" "/usr/src/opensentinel-server/target/release/build/block-buffer/2b05d01c02e49c55/out/libblock_buffer-2b05d01c02e49c55.rlib" "/usr/src/opensentinel-server/target/release/build/crypto-common/c60b8186d6070363/out/libcrypto_common-c60b8186d6070363.rlib" "/usr/src/opensentinel-server/target/release/build/generic-array/dc1c5af6c2fdd085/out/libgeneric_array-dc1c5af6c2fdd085.rlib" "/usr/src/opensentinel-server/target/release/build/rand_core/23e61ad3e423dd81/out/librand_core-23e61ad3e423dd81.rlib" "/usr/src/opensentinel-server/target/release/build/getrandom/1e679bf6854a097c/out/libgetrandom-1e679bf6854a097c.rlib" "/usr/src/opensentinel-server/target/release/build/ed25519/6eb063e7991e138e/out/libed25519-6eb063e7991e138e.rlib" "/usr/src/opensentinel-server/target/release/build/signature/9311d26333f35971/out/libsignature-9311d26333f35971.rlib" "/usr/src/opensentinel-server/target/release/build/base64/01084789fa7640c9/out/libbase64-01084789fa7640c9.rlib" "/usr/src/opensentinel-server/target/release/build/sha2/00ad3449e697e162/out/libsha2-00ad3449e697e162.rlib" "/usr/src/opensentinel-server/target/release/build/cpufeatures/106b43fd9ac72fa3/out/libcpufeatures-106b43fd9ac72fa3.rlib" "/usr/src/opensentinel-server/target/release/build/digest/4354852efab55e17/out/libdigest-4354852efab55e17.rlib" "/usr/src/opensentinel-server/target/release/build/const-oid/5f390696fc176043/out/libconst_oid-5f390696fc176043.rlib" "/usr/src/opensentinel-server/target/release/build/crypto-common/dfc2c838e9fa2aff/out/libcrypto_common-dfc2c838e9fa2aff.rlib" "/usr/src/opensentinel-server/target/release/build/block-buffer/db000b4fc46df312/out/libblock_buffer-db000b4fc46df312.rlib" "/usr/src/opensentinel-server/target/release/build/hybrid-array/0c8f9225a0300850/out/libhybrid_array-0c8f9225a0300850.rlib" "/usr/src/opensentinel-server/target/release/build/typenum/dddee041a682451b/out/libtypenum-dddee041a682451b.rlib" "/usr/src/opensentinel-server/target/release/build/ort/5329f12ea56914a3/out/libort-5329f12ea56914a3.rlib" "/usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib" "/usr/src/opensentinel-server/target/release/build/ndarray/f19b5d518ba9d7c2/out/libndarray-f19b5d518ba9d7c2.rlib" "/usr/src/opensentinel-server/target/release/build/matrixmultiply/645a60764f8a776c/out/libmatrixmultiply-645a60764f8a776c.rlib" "/usr/src/opensentinel-server/target/release/build/num-complex/183cc243bb0e814a/out/libnum_complex-183cc243bb0e814a.rlib" "/usr/src/opensentinel-server/target/release/build/num-integer/8d0da56c3ab45810/out/libnum_integer-8d0da56c3ab45810.rlib" "/usr/src/opensentinel-server/target/release/build/num-traits/61f7c16c33e03010/out/libnum_traits-61f7c16c33e03010.rlib" "/usr/src/opensentinel-server/target/release/build/rawpointer/d53d22574a3d4fe0/out/librawpointer-d53d22574a3d4fe0.rlib" "/usr/src/opensentinel-server/target/release/build/actix-web/684cab33f6563de6/out/libactix_web-684cab33f6563de6.rlib" "/usr/src/opensentinel-server/target/release/build/time/132df5638d804012/out/libtime-132df5638d804012.rlib" "/usr/src/opensentinel-server/target/release/build/powerfmt/6ed568321169cb5e/out/libpowerfmt-6ed568321169cb5e.rlib" "/usr/src/opensentinel-server/target/release/build/num-conv/68e14ff8fc361bd4/out/libnum_conv-68e14ff8fc361bd4.rlib" "/usr/src/opensentinel-server/target/release/build/deranged/d9d0c8c6663f227c/out/libderanged-d9d0c8c6663f227c.rlib" "/usr/src/opensentinel-server/target/release/build/time-core/b447252a7aaa9a8e/out/libtime_core-b447252a7aaa9a8e.rlib" "/usr/src/opensentinel-server/target/release/build/url/5aa884bba660b2c9/out/liburl-5aa884bba660b2c9.rlib" "/usr/src/opensentinel-server/target/release/build/idna/cfa7763e8c54f2d1/out/libidna-cfa7763e8c54f2d1.rlib" "/usr/src/opensentinel-server/target/release/build/idna_adapter/f5c0d6c1421e660f/out/libidna_adapter-f5c0d6c1421e660f.rlib" "/usr/src/opensentinel-server/target/release/build/icu_properties/e52ca0bd11fe8456/out/libicu_properties-e52ca0bd11fe8456.rlib" "/usr/src/opensentinel-server/target/release/build/icu_properties_data/1d180fb60ca1bea8/out/libicu_properties_data-1d180fb60ca1bea8.rlib" "/usr/src/opensentinel-server/target/release/build/icu_normalizer/412ae357d0b1e97f/out/libicu_normalizer-412ae357d0b1e97f.rlib" "/usr/src/opensentinel-server/target/release/build/icu_normalizer_data/9e4b299aa7d93a7e/out/libicu_normalizer_data-9e4b299aa7d93a7e.rlib" "/usr/src/opensentinel-server/target/release/build/icu_collections/b31d4f65ede7ce02/out/libicu_collections-b31d4f65ede7ce02.rlib" "/usr/src/opensentinel-server/target/release/build/utf8_iter/5e97a67ea6f8ec6f/out/libutf8_iter-5e97a67ea6f8ec6f.rlib" "/usr/src/opensentinel-server/target/release/build/potential_utf/e4c8eb340bb04e7e/out/libpotential_utf-e4c8eb340bb04e7e.rlib" "/usr/src/opensentinel-server/target/release/build/icu_provider/b24480fb3263536c/out/libicu_provider-b24480fb3263536c.rlib" "/usr/src/opensentinel-server/target/release/build/icu_locale_core/3be80effb94bfc4e/out/libicu_locale_core-3be80effb94bfc4e.rlib" "/usr/src/opensentinel-server/target/release/build/tinystr/87c4710b7bb8b212/out/libtinystr-87c4710b7bb8b212.rlib" "/usr/src/opensentinel-server/target/release/build/litemap/ec77fc312088e236/out/liblitemap-ec77fc312088e236.rlib" "/usr/src/opensentinel-server/target/release/build/writeable/859f16f143afde8d/out/libwriteable-859f16f143afde8d.rlib" "/usr/src/opensentinel-server/target/release/build/zerovec/b403ff400d51548b/out/libzerovec-b403ff400d51548b.rlib" "/usr/src/opensentinel-server/target/release/build/zerotrie/05e30bef2b3624e4/out/libzerotrie-05e30bef2b3624e4.rlib" "/usr/src/opensentinel-server/target/release/build/yoke/3c90f28198969125/out/libyoke-3c90f28198969125.rlib" "/usr/src/opensentinel-server/target/release/build/stable_deref_trait/814af610aeeb2ff5/out/libstable_deref_trait-814af610aeeb2ff5.rlib" "/usr/src/opensentinel-server/target/release/build/zerofrom/22579c264ff21932/out/libzerofrom-22579c264ff21932.rlib" "/usr/src/opensentinel-server/target/release/build/serde_urlencoded/857b2c407e58a85a/out/libserde_urlencoded-857b2c407e58a85a.rlib" "/usr/src/opensentinel-server/target/release/build/ryu/0ef83659f82ae3ad/out/libryu-0ef83659f82ae3ad.rlib" "/usr/src/opensentinel-server/target/release/build/form_urlencoded/502cee3afeb148c7/out/libform_urlencoded-502cee3afeb148c7.rlib" "/usr/src/opensentinel-server/target/release/build/serde_json/0227d1098ac956db/out/libserde_json-0227d1098ac956db.rlib" "/usr/src/opensentinel-server/target/release/build/zmij/d52f9c00ffa44aca/out/libzmij-d52f9c00ffa44aca.rlib" "/usr/src/opensentinel-server/target/release/build/actix-server/f9852e9984f433d0/out/libactix_server-f9852e9984f433d0.rlib" "/usr/src/opensentinel-server/target/release/build/actix-rt/e34544ea016b460c/out/libactix_rt-e34544ea016b460c.rlib" "/usr/src/opensentinel-server/target/release/build/actix-router/02db06e816dfad39/out/libactix_router-02db06e816dfad39.rlib" "/usr/src/opensentinel-server/target/release/build/regex-lite/1b9d7eb10c4cb04b/out/libregex_lite-1b9d7eb10c4cb04b.rlib" "/usr/src/opensentinel-server/target/release/build/serde/237f66dafada3c66/out/libserde-237f66dafada3c66.rlib" "/usr/src/opensentinel-server/target/release/build/serde_core/91a15d4077cfac4f/out/libserde_core-91a15d4077cfac4f.rlib" "/usr/src/opensentinel-server/target/release/build/actix-http/edb309830510cb63/out/libactix_http-edb309830510cb63.rlib" "/usr/src/opensentinel-server/target/release/build/httparse/fbc206faae08ca67/out/libhttparse-fbc206faae08ca67.rlib" "/usr/src/opensentinel-server/target/release/build/brotli/0aae79641efdb316/out/libbrotli-0aae79641efdb316.rlib" "/usr/src/opensentinel-server/target/release/build/brotli-decompressor/e5c24fe78da23606/out/libbrotli_decompressor-e5c24fe78da23606.rlib" "/usr/src/opensentinel-server/target/release/build/alloc-stdlib/b765d9c1260ef207/out/liballoc_stdlib-b765d9c1260ef207.rlib" "/usr/src/opensentinel-server/target/release/build/alloc-no-stdlib/46e1de4143298a13/out/liballoc_no_stdlib-46e1de4143298a13.rlib" "/usr/src/opensentinel-server/target/release/build/httpdate/09e4e23aa5a427f0/out/libhttpdate-09e4e23aa5a427f0.rlib" "/usr/src/opensentinel-server/target/release/build/impl-more/4fe789e51e02a90d/out/libimpl_more-4fe789e51e02a90d.rlib" "/usr/src/opensentinel-server/target/release/build/bytestring/266dd98bffb7a8c0/out/libbytestring-266dd98bffb7a8c0.rlib" "/usr/src/opensentinel-server/target/release/build/encoding_rs/02ac5b375e13b4ae/out/libencoding_rs-02ac5b375e13b4ae.rlib" "/usr/src/opensentinel-server/target/release/build/simdutf8/31c46f8fdbab64b7/out/libsimdutf8-31c46f8fdbab64b7.rlib" "/usr/src/opensentinel-server/target/release/build/core_detect/430878a1ef07cec0/out/libcore_detect-430878a1ef07cec0.rlib" "/usr/src/opensentinel-server/target/release/build/language-tags/b5dcfff54f777255/out/liblanguage_tags-b5dcfff54f777255.rlib" "/usr/src/opensentinel-server/target/release/build/foldhash/725e2ae0ae29f24e/out/libfoldhash-725e2ae0ae29f24e.rlib" "/usr/src/opensentinel-server/target/release/build/mime/528b9a771befffb6/out/libmime-528b9a771befffb6.rlib" "/usr/src/opensentinel-server/target/release/build/percent-encoding/8e70c3eeb566ffbc/out/libpercent_encoding-8e70c3eeb566ffbc.rlib" "/usr/src/opensentinel-server/target/release/build/h2/bfe022577482a88f/out/libh2-bfe022577482a88f.rlib" "/usr/src/opensentinel-server/target/release/build/indexmap/cb60174dd51246ad/out/libindexmap-cb60174dd51246ad.rlib" "/usr/src/opensentinel-server/target/release/build/equivalent/c94b17eb3e81369e/out/libequivalent-c94b17eb3e81369e.rlib" "/usr/src/opensentinel-server/target/release/build/hashbrown/407dc311411d6c2c/out/libhashbrown-407dc311411d6c2c.rlib" "/usr/src/opensentinel-server/target/release/build/futures-util/71c9b13a4dc3f5d4/out/libfutures_util-71c9b13a4dc3f5d4.rlib" "/usr/src/opensentinel-server/target/release/build/futures-task/e99c62a334e82800/out/libfutures_task-e99c62a334e82800.rlib" "/usr/src/opensentinel-server/target/release/build/zstd/b996b734ae566d0d/out/libzstd-b996b734ae566d0d.rlib" "/usr/src/opensentinel-server/target/release/build/zstd-safe/3b76c0b1ec167eac/out/libzstd_safe-3b76c0b1ec167eac.rlib" "/usr/src/opensentinel-server/target/release/build/zstd-sys/450b9bb869193abd/out/libzstd_sys-450b9bb869193abd.rlib" "/usr/src/opensentinel-server/target/release/build/flate2/81bb58ced4394b66/out/libflate2-81bb58ced4394b66.rlib" "/usr/src/opensentinel-server/target/release/build/miniz_oxide/8df856607ccb0dac/out/libminiz_oxide-8df856607ccb0dac.rlib" "/usr/src/opensentinel-server/target/release/build/simd-adler32/8fcc94f7394c5266/out/libsimd_adler32-8fcc94f7394c5266.rlib" "/usr/src/opensentinel-server/target/release/build/crc32fast/7cf6603aec341eb5/out/libcrc32fast-7cf6603aec341eb5.rlib" "/usr/src/opensentinel-server/target/release/build/actix-service/2ee4f975e98a7d2e/out/libactix_service-2ee4f975e98a7d2e.rlib" "/usr/src/opensentinel-server/target/release/build/actix-codec/9c042890b32bef86/out/libactix_codec-9c042890b32bef86.rlib" "/usr/src/opensentinel-server/target/release/build/tracing/1c54c06696eb24dd/out/libtracing-1c54c06696eb24dd.rlib" "/usr/src/opensentinel-server/target/release/build/tracing-core/cc6b873989bf3b65/out/libtracing_core-cc6b873989bf3b65.rlib" "/usr/src/opensentinel-server/target/release/build/once_cell/7f3be20b23d2bf3b/out/libonce_cell-7f3be20b23d2bf3b.rlib" "/usr/src/opensentinel-server/target/release/build/memchr/a6f7fbbcc76e1077/out/libmemchr-a6f7fbbcc76e1077.rlib" "/usr/src/opensentinel-server/target/release/build/bitflags/602e5e73e49b0567/out/libbitflags-602e5e73e49b0567.rlib" "/usr/src/opensentinel-server/target/release/build/tokio-util/c36250bbb24b6c4a/out/libtokio_util-c36250bbb24b6c4a.rlib" "/usr/src/opensentinel-server/target/release/build/slab/a5bf1a815da270c9/out/libslab-a5bf1a815da270c9.rlib" "/usr/src/opensentinel-server/target/release/build/futures-sink/1130cf39f088b427/out/libfutures_sink-1130cf39f088b427.rlib" "/usr/src/opensentinel-server/target/release/build/tokio/2b7d89e61e5ba49d/out/libtokio-2b7d89e61e5ba49d.rlib" "/usr/src/opensentinel-server/target/release/build/signal-hook-registry/ff6798150b523353/out/libsignal_hook_registry-ff6798150b523353.rlib" "/usr/src/opensentinel-server/target/release/build/errno/dad6e7501b581bb6/out/liberrno-dad6e7501b581bb6.rlib" "/usr/src/opensentinel-server/target/release/build/socket2/4ddcadd1c7e7073d/out/libsocket2-4ddcadd1c7e7073d.rlib" "/usr/src/opensentinel-server/target/release/build/mio/cf4dc98f65a65210/out/libmio-cf4dc98f65a65210.rlib" "/usr/src/opensentinel-server/target/release/build/log/2c7450e114003ae2/out/liblog-2c7450e114003ae2.rlib" "/usr/src/opensentinel-server/target/release/build/parking_lot/99f22d8da9882768/out/libparking_lot-99f22d8da9882768.rlib" "/usr/src/opensentinel-server/target/release/build/parking_lot_core/e91ee59efb5f94e7/out/libparking_lot_core-e91ee59efb5f94e7.rlib" "/usr/src/opensentinel-server/target/release/build/libc/04822c0ab944ef2a/out/liblibc-04822c0ab944ef2a.rlib" "/usr/src/opensentinel-server/target/release/build/cfg-if/7655f7b9bcbafe57/out/libcfg_if-7655f7b9bcbafe57.rlib" "/usr/src/opensentinel-server/target/release/build/smallvec/b23c8acb7ac6ea66/out/libsmallvec-b23c8acb7ac6ea66.rlib" "/usr/src/opensentinel-server/target/release/build/lock_api/8151872e1f18dff1/out/liblock_api-8151872e1f18dff1.rlib" "/usr/src/opensentinel-server/target/release/build/scopeguard/be23d8ed7270095f/out/libscopeguard-be23d8ed7270095f.rlib" "/usr/src/opensentinel-server/target/release/build/derive_more/be87439a8a585ec5/out/libderive_more-be87439a8a585ec5.rlib" "/usr/src/opensentinel-server/target/release/build/actix-utils/e0b820510417a131/out/libactix_utils-e0b820510417a131.rlib" "/usr/src/opensentinel-server/target/release/build/local-waker/e5ec67a64f5509bd/out/liblocal_waker-e5ec67a64f5509bd.rlib" "/usr/src/opensentinel-server/target/release/build/pin-project-lite/00e096a65a9a0675/out/libpin_project_lite-00e096a65a9a0675.rlib" "/usr/src/opensentinel-server/target/release/build/futures-core/a4fc74dc138d7250/out/libfutures_core-a4fc74dc138d7250.rlib" "/usr/src/opensentinel-server/target/release/build/http/8968793142afa9d6/out/libhttp-8968793142afa9d6.rlib" "/usr/src/opensentinel-server/target/release/build/itoa/6368aa1b14790050/out/libitoa-6368aa1b14790050.rlib" "/usr/src/opensentinel-server/target/release/build/bytes/7c1538306801ed73/out/libbytes-7c1538306801ed73.rlib" "/usr/src/opensentinel-server/target/release/build/fnv/cc142385e2ff0012/out/libfnv-cc142385e2ff0012.rlib" "/usr/src/opensentinel-server/target/release/build/link-cplusplus/88d8cadd68db97ca/out/liblink_cplusplus-88d8cadd68db97ca.rlib" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libcfg_if-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,liblibc-*,librustc_std_workspace_core-*,liballoc-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lstdc++" "-lstdc++" "-lgcc_s" "-lutil" "-lrt" "-lpthread" "-lm" "-ldl" "-lc" "-L" "/usr/src/opensentinel-server/target/release/build/opensentinel-server/468067e30946d1ff/out/rustcMRJrUl/raw-dylibs" "-B<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld" "-fuse-ld=lld" "-Wl,--eh-frame-hdr" "-Wl,-z,noexecstack" "-L" "/usr/src/opensentinel-server/target/release/build/zstd-sys/7071d227a951ef87/out" "-L" "/usr/src/opensentinel-server/target/release/build/link-cplusplus/27c3720bf7d7856d/out" "-L" "/usr/src/opensentinel-server/target/release/build/ring/771c584935e07da5/out" "-L" "/root/.cache/ort.pyke.io/dfbin/x86_64-unknown-linux-gnu/02aac0d3b4927026292088986d7a377c657c88761b1c068be217a67b35447678" "-L" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib" "-o" "/usr/src/opensentinel-server/target/release/build/opensentinel-server/468067e30946d1ff/out/opensentinel_server" "-Wl,--gc-sections" "-pie" "-Wl,-z,relro,-z,now" "-Wl,-O1" "-Wl,--strip-debug" "-nodefaultlibs"
+#14 116.7   = note: some arguments are omitted. use `--verbose` to show all linker arguments
+#14 116.7   = note: rust-lld: error: undefined symbol: __isoc23_strtol
+#14 116.7           >>> referenced by inference_session.cc
+#14 116.7           >>>               inference_session.cc.o:(onnxruntime::InferenceSession::ConstructorCommon(onnxruntime::SessionOptions const&, onnxruntime::Environment const&)) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced by inference_session.cc
+#14 116.7           >>>               inference_session.cc.o:(onnxruntime::InferenceSession::ConstructorCommon(onnxruntime::SessionOptions const&, onnxruntime::Environment const&)) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced by inference_session.cc
+#14 116.7           >>>               inference_session.cc.o:(onnxruntime::InferenceSession::TransformGraph(onnxruntime::Graph&, bool)) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced 6 more times
+#14 116.7           
+#14 116.7           rust-lld: error: undefined symbol: __isoc23_strtoull
+#14 116.7           >>> referenced by inference_session_utils.cc
+#14 116.7           >>>               inference_session_utils.cc.o:(nlohmann::json_abi_v3_11_3::detail::lexer<nlohmann::json_abi_v3_11_3::basic_json<std::map, std::vector, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>, bool, long, unsigned long, double, std::allocator, nlohmann::json_abi_v3_11_3::adl_serializer, std::vector<unsigned char, std::allocator<unsigned char>>, void>, nlohmann::json_abi_v3_11_3::detail::iterator_input_adapter<__gnu_cxx::__normal_iterator<char const*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>>>>::scan_number()) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced by model_package_context.cc
+#14 116.7           >>>               model_package_context.cc.o:(nlohmann::json_abi_v3_11_3::detail::lexer<nlohmann::json_abi_v3_11_3::basic_json<std::map, std::vector, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>, bool, long, unsigned long, double, std::allocator, nlohmann::json_abi_v3_11_3::adl_serializer, std::vector<unsigned char, std::allocator<unsigned char>>, void>, nlohmann::json_abi_v3_11_3::detail::iterator_input_adapter<char const*>>::scan_number()) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced by manifest_parser.cc
+#14 116.7           >>>               manifest_parser.cc.o:(nlohmann::json_abi_v3_11_3::detail::lexer<nlohmann::json_abi_v3_11_3::basic_json<nlohmann::json_abi_v3_11_3::ordered_map, std::vector, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>, bool, long, unsigned long, double, std::allocator, nlohmann::json_abi_v3_11_3::adl_serializer, std::vector<unsigned char, std::allocator<unsigned char>>, void>, nlohmann::json_abi_v3_11_3::detail::iterator_input_adapter<__gnu_cxx::__normal_iterator<char const*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>>>>::scan_number()) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced 11 more times
+#14 116.7           
+#14 116.7           rust-lld: error: undefined symbol: __isoc23_strtoll
+#14 116.7           >>> referenced by inference_session_utils.cc
+#14 116.7           >>>               inference_session_utils.cc.o:(nlohmann::json_abi_v3_11_3::detail::lexer<nlohmann::json_abi_v3_11_3::basic_json<std::map, std::vector, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>, bool, long, unsigned long, double, std::allocator, nlohmann::json_abi_v3_11_3::adl_serializer, std::vector<unsigned char, std::allocator<unsigned char>>, void>, nlohmann::json_abi_v3_11_3::detail::iterator_input_adapter<__gnu_cxx::__normal_iterator<char const*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>>>>::scan_number()) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced by model_package_context.cc
+#14 116.7           >>>               model_package_context.cc.o:(nlohmann::json_abi_v3_11_3::detail::lexer<nlohmann::json_abi_v3_11_3::basic_json<std::map, std::vector, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>, bool, long, unsigned long, double, std::allocator, nlohmann::json_abi_v3_11_3::adl_serializer, std::vector<unsigned char, std::allocator<unsigned char>>, void>, nlohmann::json_abi_v3_11_3::detail::iterator_input_adapter<char const*>>::scan_number()) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced by manifest_parser.cc
+#14 116.7           >>>               manifest_parser.cc.o:(nlohmann::json_abi_v3_11_3::detail::lexer<nlohmann::json_abi_v3_11_3::basic_json<nlohmann::json_abi_v3_11_3::ordered_map, std::vector, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>, bool, long, unsigned long, double, std::allocator, nlohmann::json_abi_v3_11_3::adl_serializer, std::vector<unsigned char, std::allocator<unsigned char>>, void>, nlohmann::json_abi_v3_11_3::detail::iterator_input_adapter<__gnu_cxx::__normal_iterator<char const*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>>>>::scan_number()) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced 8 more times
+#14 116.7           
+#14 116.7           rust-lld: error: undefined symbol: std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>::_M_replace_cold(char*, unsigned long, char const*, unsigned long, unsigned long)
+#14 116.7           >>> referenced by onnxruntime_c_api.cc
+#14 116.7           >>>               onnxruntime_c_api.cc.o:(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>::_M_replace(unsigned long, unsigned long, char const*, unsigned long)) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced by custom_ops.cc
+#14 116.7           >>>               custom_ops.cc.o:(onnxruntime::CreateKernelCreateInfo(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>> const&, OrtCustomOp const*)) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced by custom_ops.cc
+#14 116.7           >>>               custom_ops.cc.o:(onnxruntime::CreateKernelCreateInfo(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>> const&, OrtCustomOp const*)) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           >>> referenced 13 more times
+#14 116.7           
+#14 116.7           rust-lld: error: undefined symbol: std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t>>::_M_replace_cold(wchar_t*, unsigned long, wchar_t const*, unsigned long, unsigned long)
+#14 116.7           >>> referenced by logging.cc
+#14 116.7           >>>               logging.cc.o:(std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t>>::_M_replace(unsigned long, unsigned long, wchar_t const*, unsigned long)) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+#14 116.7           collect2: error: ld returned 1 exit status
+#14 116.7           
+#14 116.7 
+#14 116.7 error: could not compile `opensentinel-server` (bin "opensentinel-server") due to 1 previous error
+#14 ERROR: process "/bin/sh -c cargo build --release" did not complete successfully: exit code: 101
+------
+ > [builder 4/4] RUN cargo build --release:
+116.7           >>>               custom_ops.cc.o:(onnxruntime::CreateKernelCreateInfo(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>> const&, OrtCustomOp const*)) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+116.7           >>> referenced 13 more times
+116.7           
+116.7           rust-lld: error: undefined symbol: std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t>>::_M_replace_cold(wchar_t*, unsigned long, wchar_t const*, unsigned long, unsigned long)
+116.7           >>> referenced by logging.cc
+116.7           >>>               logging.cc.o:(std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t>>::_M_replace(unsigned long, unsigned long, wchar_t const*, unsigned long)) in archive /usr/src/opensentinel-server/target/release/build/ort-sys/5b6e65c50ea2455d/out/libort_sys-5b6e65c50ea2455d.rlib
+116.7           collect2: error: ld returned 1 exit status
+116.7           
+116.7 
+116.7 error: could not compile `opensentinel-server` (bin "opensentinel-server") due to 1 previous error
+------
+Dockerfile:5
+--------------------
+   3 |     WORKDIR /usr/src/opensentinel-server
+   4 |     COPY server/ .
+   5 | >>> RUN cargo build --release
+   6 |     
+   7 |     FROM debian:bookworm-slim
+--------------------
+ERROR: failed to build: failed to solve: process "/bin/sh -c cargo build --release" did not complete successfully: exit code: 101
+Reference
+Check build summary support
+Error: buildx failed with: ERROR: failed to build: failed to solve: process "/bin/sh -c cargo build --release" did not complete successfully: exit code: 101

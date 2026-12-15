@@ -1,10 +1,10 @@
 # Build from project root: docker build -f server/Dockerfile .
-FROM rust:1-bookworm AS builder
+FROM rust:1-trixie AS builder
 WORKDIR /usr/src/opensentinel-server
 COPY server/ .
 RUN cargo build --release
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 LABEL org.opencontainers.image.title="OpenSentinel Server" \
       org.opencontainers.image.description="OpenSentinel high-performance backend server and ONNX machine learning engine for non-invasive CAPTCHA-free bot detection" \
       org.opencontainers.image.url="https://opensentinel.azanianeagle.co.za/" \
